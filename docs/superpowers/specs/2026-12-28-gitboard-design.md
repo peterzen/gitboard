@@ -12,7 +12,7 @@ A one-page dashboard giving a single developer a near-real-time view of what is 
 
 - See PR and issue activity within seconds of GitHub delivering it.
 - See the state of every selected repo at a glance.
-- Open an issue to set tags, set assignees, or close it. Open a PR to merge it.
+- Open an issue to edit its description, set tags, set assignees, or close it. Open a PR to edit its description or merge it.
 - Reach a PR's changes tab on GitHub in one click.
 
 ## Non-goals
@@ -204,6 +204,7 @@ Tag picker shown open. Tags are the repo's existing GitHub labels.
 
 - Closed issues and closed, unmerged PRs show **Reopen**.
 - Edits apply to the latest state: send labels and assignees as additions and removals, never as a full replacement, so someone else's change is not overwritten.
+- Descriptions are edited as Markdown source. A save is refused if the description changed on GitHub since editing started, until the user has seen the new text and chosen to replace it.
 - The modal updates live without discarding a half-made edit.
 - Actions show pending, then success or GitHub's actual error. Nothing is shown as done before GitHub confirms it.
 - Each modal has its own URL. Esc closes it.

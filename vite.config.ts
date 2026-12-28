@@ -13,6 +13,8 @@ export default defineConfig({
     environment: 'node',
     pool: 'threads',
     include: ['src/**/*.test.ts'],
-    server: { deps: { inline: ['vuetify'] } },
+    server: { deps: { inline: ['vuetify', '@wdns/vuetify-inline-fields'] } },
+    // Vitest would pick the CommonJS build, which can't load Vuetify's CSS.
+    alias: { '@wdns/vuetify-inline-fields': '@wdns/vuetify-inline-fields/dist/vuetify-inline-fields.es.js' },
   },
 })

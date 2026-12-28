@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { mergeGate } from '../shared/rules.ts'
-import type { ApiError, ChangeBody, CloseBody, Detail, ItemKind, MergeBody } from '../shared/schema.ts'
+import type { ApiError, ChangeBody, CloseBody, Detail, EditBody, ItemKind, MergeBody } from '../shared/schema.ts'
 import { type GitHub, GitHubError } from './github.ts'
 import { fetchIssueDetail, fetchPrDetail } from './queries.ts'
 import type { Sync } from './sync.ts'
@@ -16,6 +16,7 @@ export interface Actions {
   detail(repo: string, number: number, kind: ItemKind): Promise<Detail>
   labels(repo: string, number: number, body: ChangeBody): Promise<Detail>
   assignees(repo: string, number: number, body: ChangeBody): Promise<Detail>
+  body(repo: string, number: number, body: EditBody): Promise<Detail>
   close(repo: string, number: number, body: CloseBody): Promise<Detail>
   reopen(repo: string, number: number, kind: ItemKind): Promise<Detail>
   merge(repo: string, number: number, body: MergeBody): Promise<Detail>
@@ -26,6 +27,8 @@ const INPUT_TYPES = {
   removeLabelsFromLabelable: 'RemoveLabelsFromLabelableInput',
   addAssigneesToAssignable: 'AddAssigneesToAssignableInput',
   removeAssigneesFromAssignable: 'RemoveAssigneesFromAssignableInput',
+  updateIssue: 'UpdateIssueInput',
+  updatePullRequest: 'UpdatePullRequestInput',
   closeIssue: 'CloseIssueInput',
   reopenIssue: 'ReopenIssueInput',
   closePullRequest: 'ClosePullRequestInput',
@@ -45,10 +48,10 @@ export function createActions({ gh, org, sync }: { gh: GitHub; org: string; sync
     kind === 'pr' ? fetchPrDetail(gh, org, repo, number) : fetchIssueDetail(gh, org, repo, number)
 
   /** Runs the change, brings the board up to date, and returns the result. */
-  async function change(repo: string, number: number, kind: ItemKind, work: (id: string) => Promise<unknown>) {
-    const { id } = await detail(repo, number, kind)
+  async function change(repo: string, number: number, kind: ItemKind, work: (id: string, current: Detail) => Promise<unknown>) {
+    const current = await detail(repo, number, kind)
     try {
-      await work(id)
+      await work(current.id, current)
     } finally {
       // Even a failed change may have been partly applied.
       await sync.syncItem(repo, number)
@@ -88,6 +91,19 @@ export function createActions({ gh, org, sync }: { gh: GitHub; org: string; sync
       change(repo, number, kind, async id => {
         if (add.length) await mutate('addAssigneesToAssignable', { assignableId: id, assigneeIds: add })
         if (remove.length) await mutate('removeAssigneesFromAssignable', { assignableId: id, assigneeIds: remove })
+      }),
+
+    body: (repo, number, { kind, body, was }) =>
+      change(repo, number, kind, async (id, current) => {
+        if (current.body === body) return
+        if (current.body !== was) {
+          throw new ActionError({
+            code: 'body_changed',
+            message: 'The description changed on GitHub since you started editing.',
+          })
+        }
+        if (kind === 'pr') await mutate('updatePullRequest', { pullRequestId: id, body })
+        else await mutate('updateIssue', { id, body })
       }),
 
     close: (repo, number, body) =>

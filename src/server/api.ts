@@ -6,6 +6,7 @@ import {
   type ApiError,
   ChangeBody,
   CloseBody,
+  EditBody,
   ItemKind,
   MergeBody,
   ReopenBody,
@@ -21,7 +22,7 @@ import { saveSelection } from './selection.ts'
 import type { Sync } from './sync.ts'
 
 const HEARTBEAT_MS = 15_000
-const STATUS = { head_moved: 409, blocked: 409, rejected: 422, not_found: 404, unavailable: 502 } as const
+const STATUS = { head_moved: 409, body_changed: 409, blocked: 409, rejected: 422, not_found: 404, unavailable: 502 } as const
 
 const notFound = (message = 'Not found') => new ActionError({ code: 'not_found', message })
 
@@ -98,6 +99,9 @@ export function createApi(deps: { config: Config; gh: GitHub; board: Board; sync
   )
   app.post('/api/items/:repo/:number/assignees', async c =>
     c.json(await actions.assignees(...itemOf(c), ChangeBody.parse(await json(c)))),
+  )
+  app.post('/api/items/:repo/:number/body', async c =>
+    c.json(await actions.body(...itemOf(c), EditBody.parse(await json(c)))),
   )
   app.post('/api/items/:repo/:number/close', async c =>
     c.json(await actions.close(...itemOf(c), CloseBody.parse(await json(c)))),

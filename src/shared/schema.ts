@@ -167,6 +167,10 @@ export type Pickers = z.infer<typeof Pickers>
 export const ChangeBody = z.object({ kind: ItemKind, add: z.array(z.string()), remove: z.array(z.string()) })
 export type ChangeBody = z.infer<typeof ChangeBody>
 
+/** `was` is the description the user started from, so that nobody else's edit is overwritten. */
+export const EditBody = z.object({ kind: ItemKind, body: z.string(), was: z.string() })
+export type EditBody = z.infer<typeof EditBody>
+
 export const CloseBody = z.union([
   z.object({ kind: z.literal('pr') }),
   z.object({ kind: z.literal('issue'), reason: z.enum(['COMPLETED', 'NOT_PLANNED']) }),
@@ -187,7 +191,7 @@ export const MergeBody = z.object({
 export type MergeBody = z.infer<typeof MergeBody>
 
 export const ApiError = z.object({
-  code: z.enum(['head_moved', 'blocked', 'rejected', 'not_found', 'unavailable']),
+  code: z.enum(['head_moved', 'body_changed', 'blocked', 'rejected', 'not_found', 'unavailable']),
   message: z.string(),
   newCommits: z.number().optional(),
 })

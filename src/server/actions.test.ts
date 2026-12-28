@@ -56,6 +56,21 @@ it.each([
   expect(await res.json()).toMatchObject({ code: 'rejected', message: expect.stringMatching(message) })
   expect(names()).toEqual([])
 })
+it('edits the description of an issue and of a PR', async () => {
+  expect((await (await issue('body', { body: 'New', was: '' })).json()).body).toBe('New')
+  expect((await (await pr('body', { body: 'Newer', was: '' })).json()).body).toBe('Newer')
+  expect(s.fake.mutations).toEqual([
+    { name: 'updateIssue', input: { id: 'ISSUE_88', body: 'New' } },
+    { name: 'updatePullRequest', input: { pullRequestId: 'PR_412', body: 'Newer' } },
+  ])
+})
+it("refuses to overwrite someone else's description", async () => {
+  rawPr().body = 'Theirs'
+  const res = await pr('body', { body: 'Mine', was: '' })
+  expect(res.status).toBe(409)
+  expect(await res.json()).toMatchObject({ code: 'body_changed' })
+  expect(names()).toEqual([])
+})
 it('closes and reopens a PR, and reopens an issue', async () => {
   await pr('close')
   await pr('reopen')

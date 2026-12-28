@@ -7,10 +7,10 @@ import { api, type ApiFailure } from '../api.ts'
 import { changesUrl } from '../links.ts'
 import type { Run } from '../useDetail.ts'
 import { hashFor } from '../useModalRoute.ts'
+import BodyField from './BodyField.vue'
 import CommentList from './CommentList.vue'
 import ItemLayout from './ItemLayout.vue'
 import ItemPickers from './ItemPickers.vue'
-import MarkdownText from './MarkdownText.vue'
 import MergeDialog, { type SeenPr } from './MergeDialog.vue'
 
 const props = defineProps<{
@@ -21,6 +21,7 @@ const props = defineProps<{
   run: Run
   reload: () => Promise<void>
 }>()
+const editing = defineModel<boolean>('editing', { default: false })
 
 const METHODS: Record<MergeMethod, string> = {
   MERGE: 'Merge',
@@ -84,7 +85,7 @@ const act = (name: 'close' | 'reopen') =>
           detail.deletions
         }}
       </p>
-      <MarkdownText :text="detail.body" />
+      <BodyField v-model:editing="editing" :detail="detail" :pending="pending" :run="run" />
       <h3 class="text-title-small mt-4">Activity</h3>
       <CommentList :comments="detail.comments" />
     </template>

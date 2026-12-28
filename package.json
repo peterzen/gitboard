@@ -20,6 +20,7 @@
   "dependencies": {
     "@hono/node-server": "^2.2.0",
     "@mdi/js": "^7.4.47",
+    "@wdns/vuetify-inline-fields": "^2.0.1",
     "dompurify": "^3.5.2",
     "hono": "^5.0.6",
     "marked": "^18.4.4",

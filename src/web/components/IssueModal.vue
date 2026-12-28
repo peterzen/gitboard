@@ -3,13 +3,14 @@ import type { CloseBody, IssueDetail } from '../../shared/schema.ts'
 import { api } from '../api.ts'
 import type { Run } from '../useDetail.ts'
 import { hashFor } from '../useModalRoute.ts'
+import BodyField from './BodyField.vue'
 import CloseMenu from './CloseMenu.vue'
 import CommentList from './CommentList.vue'
 import ItemLayout from './ItemLayout.vue'
 import ItemPickers from './ItemPickers.vue'
-import MarkdownText from './MarkdownText.vue'
 
 const props = defineProps<{ detail: IssueDetail; pending: string | null; run: Run }>()
+const editing = defineModel<boolean>('editing', { default: false })
 
 const close = (body: CloseBody) => props.run('close', () => api.close(props.detail.repo, props.detail.number, body))
 const reopen = () => props.run('reopen', () => api.reopen(props.detail.repo, props.detail.number, { kind: 'issue' }))
@@ -18,7 +19,7 @@ const reopen = () => props.run('reopen', () => api.reopen(props.detail.repo, pro
 <template>
   <ItemLayout>
     <template #main>
-      <MarkdownText :text="detail.body" />
+      <BodyField v-model:editing="editing" :detail="detail" :pending="pending" :run="run" />
       <h3 class="text-title-small mt-4">Comments ({{ detail.comments.length }})</h3>
       <CommentList :comments="detail.comments" />
     </template>

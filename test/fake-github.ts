@@ -105,7 +105,7 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
 
   function mutate(name: string, input: Raw): Raw {
     mutations.push({ name, input })
-    const item = byId(input.labelableId ?? input.assignableId ?? input.issueId ?? input.pullRequestId)
+    const item = byId(input.labelableId ?? input.assignableId ?? input.issueId ?? input.pullRequestId ?? input.id)
     const record = (typename: string) =>
       item.timelineItems.nodes.push({ __typename: typename, createdAt: now(), actor: { login: 'me' } })
     const options = [...repos.values()]
@@ -117,6 +117,8 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
       item.assignees.nodes.push(...options.flatMap(r => r.users).filter(u => input.assigneeIds.includes(u.id)))
     } else if (name === 'removeAssigneesFromAssignable') {
       item.assignees.nodes = item.assignees.nodes.filter((u: User) => !input.assigneeIds.includes(u.id))
+    } else if (name === 'updateIssue' || name === 'updatePullRequest') {
+      item.body = input.body
     } else if (name === 'closeIssue' || name === 'closePullRequest') {
       item.state = 'CLOSED'
       record('ClosedEvent')
