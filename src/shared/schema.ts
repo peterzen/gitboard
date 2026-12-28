@@ -147,3 +147,42 @@ export const ServerMessage = z.discriminatedUnion('type', [
   z.object({ type: z.literal('health'), health: Health }),
 ])
 export type ServerMessage = z.infer<typeof ServerMessage>
+
+// ---- API requests and replies ----
+
+export const ItemKind = z.enum(['pr', 'issue'])
+export type ItemKind = z.infer<typeof ItemKind>
+
+export const RepoLists = z.object({ available: z.array(z.string()), selected: z.array(z.string()) })
+export type RepoLists = z.infer<typeof RepoLists>
+
+export const SelectBody = z.object({ selected: z.array(z.string().regex(/^[\w.-]+$/)) })
+export type SelectBody = z.infer<typeof SelectBody>
+
+export const Pickers = z.object({ labels: z.array(Label), assignable: z.array(User) })
+export type Pickers = z.infer<typeof Pickers>
+
+/** IDs to add and remove, so that nobody else's change is overwritten. */
+export const ChangeBody = z.object({ kind: ItemKind, add: z.array(z.string()), remove: z.array(z.string()) })
+export type ChangeBody = z.infer<typeof ChangeBody>
+
+export const CloseBody = z.union([
+  z.object({ kind: z.literal('pr') }),
+  z.object({ kind: z.literal('issue'), reason: z.enum(['COMPLETED', 'NOT_PLANNED']) }),
+  z.object({ kind: z.literal('issue'), reason: z.literal('DUPLICATE'), duplicateOf: z.number().int().positive() }),
+])
+export type CloseBody = z.infer<typeof CloseBody>
+
+export const ReopenBody = z.object({ kind: ItemKind })
+export type ReopenBody = z.infer<typeof ReopenBody>
+
+/** headOid and commitCount describe what the user was looking at. */
+export const MergeBody = z.object({ method: MergeMethod, headOid: z.string(), commitCount: z.number().int() })
+export type MergeBody = z.infer<typeof MergeBody>
+
+export const ApiError = z.object({
+  code: z.enum(['head_moved', 'blocked', 'rejected', 'not_found', 'unavailable']),
+  message: z.string(),
+  newCommits: z.number().optional(),
+})
+export type ApiError = z.infer<typeof ApiError>
