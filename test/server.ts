@@ -27,6 +27,7 @@ export async function startTestServer(overrides: Partial<Config> = {}) {
     allowedHosts: ['127.0.0.1', 'localhost'],
     apiUrl: fake.url,
     webUrl: fake.url,
+    uploadUrl: fake.url,
     dataDir,
     refreshMs: 60_000,
     ...overrides,

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { GitHubErrorKind } from '../src/server/github.ts'
@@ -89,6 +90,8 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
         }
         return { repository: r }
       }
+      case 'RepoId':
+        return { repository: { databaseId: 1 } }
       case 'ClosedPrs':
       case 'ClosedIssues': {
         const closed = recent.filter(i => i.state !== 'OPEN' && isPr(i) === (operation === 'ClosedPrs'))
@@ -113,7 +116,7 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
 
   function mutate(name: string, input: Raw): Raw {
     mutations.push({ name, input })
-    const item = byId(input.labelableId ?? input.assignableId ?? input.issueId ?? input.pullRequestId ?? input.id)
+    const item = byId(input.labelableId ?? input.assignableId ?? input.issueId ?? input.pullRequestId ?? input.id ?? input.subjectId)
     const record = (typename: string) =>
       item.timelineItems.nodes.push({ __typename: typename, createdAt: now(), actor: { login: 'me' } })
     const options = [...repos.values()]
@@ -125,6 +128,8 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
       item.assignees.nodes.push(...options.flatMap(r => r.users).filter(u => input.assigneeIds.includes(u.id)))
     } else if (name === 'removeAssigneesFromAssignable') {
       item.assignees.nodes = item.assignees.nodes.filter((u: User) => !input.assigneeIds.includes(u.id))
+    } else if (name === 'addComment') {
+      item.comments.nodes.push({ author: { login: 'me' }, createdAt: now(), body: input.body })
     } else if (name === 'updateIssue' || name === 'updatePullRequest') {
       item.body = input.body
     } else if (name === 'closeIssue' || name === 'closePullRequest') {
@@ -150,6 +155,20 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
   }
 
   const server = createServer((req, res) => {
+    if (req.method === 'POST' && req.url!.startsWith('/user-attachments/assets?')) {
+      const query = new URL(req.url!, 'http://fake').searchParams
+      const chunks: Buffer[] = []
+      req.on('data', chunk => chunks.push(chunk))
+      req.on('end', () => {
+        // Like GitHub, answer 404 when the token can't write to the repo.
+        if (!req.headers.authorization || query.get('repository_id') !== '1') return void res.writeHead(404).end('{}')
+        const id = randomUUID()
+        attachments.set(id, { type: query.get('content_type')!, data: Buffer.concat(chunks) })
+        res.writeHead(201, { 'content-type': 'application/json' })
+        res.end(JSON.stringify({ url: `https://github.com/user-attachments/assets/${id}` }))
+      })
+      return
+    }
     if (req.method === 'GET') {
       const file = attachments.get(req.url!.replace('/user-attachments/assets/', ''))
       // Like a private repo's attachments, hidden without a token.

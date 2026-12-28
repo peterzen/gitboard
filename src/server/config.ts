@@ -12,6 +12,8 @@ export interface Config {
   apiUrl: string
   /** Where uploaded images are fetched from. */
   webUrl: string
+  /** Where images are uploaded to. GitHub Enterprise Server has no such service. */
+  uploadUrl: string | null
   dataDir: string
   refreshMs: number
 }
@@ -58,6 +60,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     apiUrl: e.GITHUB_API_URL,
     // The token must only ever go to the GitHub it belongs to.
     webUrl: isGitHubCom ? 'https://github.com' : new URL(e.GITHUB_API_URL).origin,
+    uploadUrl: isGitHubCom ? 'https://uploads.github.com' : null,
     dataDir: e.DATA_DIR,
     refreshMs: e.REFRESH_SECONDS * 1000,
   }

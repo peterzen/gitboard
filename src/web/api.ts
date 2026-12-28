@@ -4,6 +4,7 @@ import {
   type ChangeBody,
   type CloseBody,
   ClosedPage,
+  type CommentBody,
   Detail,
   type DraftBody,
   type EditBody,
@@ -13,6 +14,7 @@ import {
   type ReopenBody,
   RepoLists,
   type UpdateBranchBody,
+  Uploaded,
 } from '../shared/schema.ts'
 
 export class ApiFailure extends Error {
@@ -32,10 +34,9 @@ async function request<T>(schema: z.ZodType<T>, method: string, path: string, bo
   try {
     res = await fetch(`/api${path}`, {
       method,
-      ...(body !== undefined && {
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(body),
-      }),
+      ...(body instanceof Blob
+        ? { headers: { 'content-type': body.type }, body }
+        : body !== undefined && { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
     })
     text = await res.text()
   } catch {
@@ -79,6 +80,9 @@ export const api = {
   labels: (repo: string, number: number, body: ChangeBody) => act(repo, number, 'labels', body),
   assignees: (repo: string, number: number, body: ChangeBody) => act(repo, number, 'assignees', body),
   body: (repo: string, number: number, body: EditBody) => act(repo, number, 'body', body),
+  comment: (repo: string, number: number, body: CommentBody) => act(repo, number, 'comment', body),
+  upload: (repo: string, image: File) =>
+    request(Uploaded, 'POST', `/uploads/${encodeURIComponent(repo)}?${new URLSearchParams({ name: image.name })}`, image),
   close: (repo: string, number: number, body: CloseBody) => act(repo, number, 'close', body),
   reopen: (repo: string, number: number, body: ReopenBody) => act(repo, number, 'reopen', body),
   draft: (repo: string, number: number, body: DraftBody) => act(repo, number, 'draft', body),

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { mergeGate } from '../shared/rules.ts'
-import type { ApiError, ChangeBody, CloseBody, Detail, DraftBody, EditBody, ItemKind, MergeBody, UpdateBranchBody } from '../shared/schema.ts'
+import type { ApiError, ChangeBody, CloseBody, CommentBody, Detail, DraftBody, EditBody, ItemKind, MergeBody, UpdateBranchBody } from '../shared/schema.ts'
 import { type GitHub, GitHubError } from './github.ts'
 import { fetchIssueDetail, fetchPrDetail } from './queries.ts'
 import type { Sync } from './sync.ts'
@@ -17,6 +17,7 @@ export interface Actions {
   labels(repo: string, number: number, body: ChangeBody): Promise<Detail>
   assignees(repo: string, number: number, body: ChangeBody): Promise<Detail>
   body(repo: string, number: number, body: EditBody): Promise<Detail>
+  comment(repo: string, number: number, body: CommentBody): Promise<Detail>
   close(repo: string, number: number, body: CloseBody): Promise<Detail>
   reopen(repo: string, number: number, kind: ItemKind): Promise<Detail>
   draft(repo: string, number: number, body: DraftBody): Promise<Detail>
@@ -29,6 +30,7 @@ const INPUT_TYPES = {
   removeLabelsFromLabelable: 'RemoveLabelsFromLabelableInput',
   addAssigneesToAssignable: 'AddAssigneesToAssignableInput',
   removeAssigneesFromAssignable: 'RemoveAssigneesFromAssignableInput',
+  addComment: 'AddCommentInput',
   updateIssue: 'UpdateIssueInput',
   updatePullRequest: 'UpdatePullRequestInput',
   closeIssue: 'CloseIssueInput',
@@ -110,6 +112,9 @@ export function createActions({ gh, org, sync }: { gh: GitHub; org: string; sync
         if (kind === 'pr') await mutate('updatePullRequest', { pullRequestId: id, body })
         else await mutate('updateIssue', { id, body })
       }),
+
+    comment: (repo, number, { kind, body }) =>
+      change(repo, number, kind, id => mutate('addComment', { subjectId: id, body })),
 
     close: (repo, number, body) =>
       change(repo, number, body.kind, async id => {

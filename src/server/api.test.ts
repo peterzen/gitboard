@@ -58,6 +58,23 @@ it('passes on uploaded images, and nothing else', async () => {
   expect((await fetch(`${s.url}/api/attachments/${missing}`)).status).toBe(404)
   expect((await fetch(`${s.url}/api/attachments/..%2F..%2Fsettings`)).status).toBe(400)
 })
+const upload = (path: string, type: string, body: string | Uint8Array<ArrayBuffer>, origin = s.url) =>
+  fetch(`${s.url}/api/uploads/${path}`, { method: 'POST', headers: { 'content-type': type, origin }, body })
+it('uploads an image and returns its link', async () => {
+  const res = await upload('api?name=image.png', 'image/png', 'png')
+  const { url } = await res.json()
+  const id = url.replace('https://github.com/user-attachments/assets/', '')
+  expect(s.fake.attachments.get(id)).toEqual({ type: 'image/png', data: Buffer.from('png') })
+})
+it('refuses uploads that are not images, are too large, or come from elsewhere', async () => {
+  expect((await upload('api?name=a.html', 'text/html', '<p>')).status).toBe(403)
+  expect((await upload('api?name=a.png', 'image/png', 'png', 'https://evil.test')).status).toBe(403)
+  expect((await upload('web?name=a.png', 'image/png', 'png')).status).toBe(404)
+  const large = await upload('api?name=a.png', 'image/png', new Uint8Array(10 * 1024 * 1024 + 1))
+  expect(large.status).toBe(413)
+  expect((await large.json()).message).toContain('10 MB')
+  expect(s.fake.attachments.size).toBe(0)
+})
 it('refuses actions on repos that are not selected', async () => {
   expect((await s.post('/api/items/web/1/reopen', { kind: 'issue' })).status).toBe(404)
 })

@@ -5,6 +5,7 @@ import { computed, ref } from 'vue'
 import type { Detail } from '../../shared/schema.ts'
 import { api } from '../api.ts'
 import type { Run } from '../useDetail.ts'
+import { useImagePaste } from '../useImagePaste.ts'
 import MarkdownText from './MarkdownText.vue'
 
 const props = defineProps<{ detail: Detail; pending: string | null; run: Run }>()
@@ -14,6 +15,7 @@ const editing = defineModel<boolean>('editing', { default: false })
 const normalize = (text: string) => text.replace(/\r\n?/g, '\n')
 
 const draft = ref('')
+const { uploading, uploadError, paste } = useImagePaste(() => props.detail.repo, draft)
 /** The description the draft replaces, exactly as GitHub sent it. */
 const base = ref('')
 const changed = computed(() => draft.value !== normalize(base.value))
@@ -57,12 +59,13 @@ function escape(event: KeyboardEvent) {
     />
   </div>
   <!-- The library's own Esc handling would discard the draft. -->
-  <div v-if="editing" @keydown.esc="escape" @keyup.esc.capture.stop>
+  <div v-if="editing" @keydown.esc="escape" @keyup.esc.capture.stop @paste="paste">
     <v-alert v-if="stale" type="warning" density="compact" variant="tonal" class="mb-2">
       The description changed on GitHub since you started editing. It now reads:
       <MarkdownText :text="detail.body" class="my-2" />
       <v-btn size="small" variant="tonal" @click="base = detail.body">Replace it with mine</v-btn>
     </v-alert>
+    <v-alert v-if="uploadError" type="error" density="compact" variant="tonal" class="mb-2" :text="uploadError" />
     <!-- Always shown as a field: its display mode is plain text, and this one is Markdown. -->
     <VInlineTextarea
       v-model="draft"
@@ -79,7 +82,7 @@ function escape(event: KeyboardEvent) {
         <div class="d-flex flex-column">
           <v-btn
             :icon="mdiContentSave"
-            :disabled="!!pending || stale"
+            :disabled="!!pending || stale || uploading > 0"
             color="primary"
             aria-label="Save description"
             title="Save"

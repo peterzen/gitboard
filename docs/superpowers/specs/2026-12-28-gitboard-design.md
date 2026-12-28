@@ -12,14 +12,14 @@ A one-page dashboard giving a single developer a near-real-time view of what is 
 
 - See PR and issue activity within seconds of GitHub delivering it.
 - See the state of every selected repo at a glance.
-- Open an issue to edit its description, set tags, set assignees, or close it. Open a PR to edit its description or merge it.
+- Open an issue to comment, edit its description, set tags, set assignees, or close it. Open a PR to comment, edit its description or merge it.
 - Reach a PR's changes tab on GitHub in one click.
 
 ## Non-goals
 
 - Login, multiple users, multiple orgs.
 - Code review in the app: no diff viewer, no approve action. Review happens elsewhere.
-- Creating issues, writing comments or reviews, bulk actions, notifications, charts, long-term history.
+- Creating issues, writing reviews, editing or deleting comments, bulk actions, notifications, charts, long-term history.
 - Merging in repos that require a merge queue; link to GitHub instead.
 
 ## Anti-goals
@@ -210,6 +210,7 @@ Tag picker shown open. Opening a picker focuses its search, and lists what is al
 - Closed issues and closed, unmerged PRs show **Reopen**.
 - Edits apply to the latest state: send labels and assignees as additions and removals, never as a full replacement, so someone else's change is not overwritten.
 - Images uploaded to GitHub are fetched by the server with its token, because private repos hide them from the page. The page can ask only for an attachment ID, and only raster images are passed on.
+- Images pasted into a comment or description are uploaded at once, as on GitHub, through the service GitHub's own CLI uses. An upload can't be undone, even if the text is never saved.
 - Descriptions are edited as Markdown source. A save is refused if the description changed on GitHub since editing started, until the user has seen the new text and chosen to replace it.
 - The modal updates live without discarding a half-made edit.
 - Actions show pending, then success or GitHub's actual error. Nothing is shown as done before GitHub confirms it.

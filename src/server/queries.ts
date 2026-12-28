@@ -291,6 +291,18 @@ export async function fetchRepo(
   return { prs: [...prs.values()], issues: [...issues.values()], events: [...events.values()].sort(byTime) }
 }
 
+/** The number GitHub's upload service knows the repo by. */
+export async function fetchRepoId(gh: GitHub, org: string, repo: string): Promise<number> {
+  const { repository } = await gh.query(
+    z.object({ repository: z.object({ databaseId: z.number() }) }),
+    `query RepoId($org: String!, $repo: String!) {
+      repository(owner: $org, name: $repo, followRenames: false) { databaseId }
+    }`,
+    { org, repo },
+  )
+  return repository.databaseId
+}
+
 // ---- Closed items ----
 
 const CLOSED_PAGE = 50

@@ -18,6 +18,7 @@ it('applies defaults, treating empty values as unset', () => {
     allowedHosts: ['localhost', '127.0.0.1'],
     apiUrl: 'https://api.github.com',
     webUrl: 'https://github.com',
+    uploadUrl: 'https://uploads.github.com',
     dataDir: 'data',
     refreshMs: 60_000,
   })
@@ -44,5 +45,5 @@ it('never prints the token', () => {
 })
 it('keeps an Enterprise token away from github.com', () => {
   const env = { GITHUB_TOKEN: 't', GITHUB_ORG: 'o', GITHUB_WEBHOOK_SECRET: 's', GITHUB_API_URL: 'https://git.corp.test/api' }
-  expect(loadConfig(env)).toMatchObject({ webUrl: 'https://git.corp.test' })
+  expect(loadConfig(env)).toMatchObject({ webUrl: 'https://git.corp.test', uploadUrl: null })
 })

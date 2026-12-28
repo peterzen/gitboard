@@ -5,6 +5,7 @@ import type { Run } from '../useDetail.ts'
 import { hashFor } from '../useModalRoute.ts'
 import BodyField from './BodyField.vue'
 import CloseMenu from './CloseMenu.vue'
+import CommentForm from './CommentForm.vue'
 import CommentList from './CommentList.vue'
 import DetailField from './DetailField.vue'
 import ItemLayout from './ItemLayout.vue'
@@ -12,6 +13,7 @@ import ItemPickers from './ItemPickers.vue'
 
 const props = defineProps<{ detail: IssueDetail; pending: string | null; run: Run }>()
 const editing = defineModel<boolean>('editing', { default: false })
+const commenting = defineModel<boolean>('commenting', { default: false })
 
 const close = (body: CloseBody) => props.run('close', () => api.close(props.detail.repo, props.detail.number, body))
 const reopen = () => props.run('reopen', () => api.reopen(props.detail.repo, props.detail.number, { kind: 'issue' }))
@@ -23,6 +25,7 @@ const reopen = () => props.run('reopen', () => api.reopen(props.detail.repo, pro
       <BodyField v-model:editing="editing" :detail="detail" :pending="pending" :run="run" />
       <h3 class="text-title-small mt-4">Comments ({{ detail.comments.length }})</h3>
       <CommentList :comments="detail.comments" />
+      <CommentForm v-model:commenting="commenting" :detail="detail" :pending="pending" :run="run" />
     </template>
     <template #side>
       <ItemPickers :detail="detail" :pending="pending" :run="run" />

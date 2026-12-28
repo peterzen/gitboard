@@ -1,4 +1,5 @@
 import { type Context, Hono, type MiddlewareHandler } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
 import { secureHeaders } from 'hono/secure-headers'
 import { streamSSE } from 'hono/streaming'
 import { z } from 'zod'
@@ -6,21 +7,24 @@ import {
   type ApiError,
   ChangeBody,
   CloseBody,
+  CommentBody,
   DraftBody,
   EditBody,
   ItemKind,
+  MAX_UPLOAD_BYTES,
   MergeBody,
   ReopenBody,
   SelectBody,
   type ServerMessage,
   UpdateBranchBody,
+  UPLOAD_TYPES,
 } from '../shared/schema.ts'
 import { ActionError, createActions } from './actions.ts'
-import { fetchAttachment } from './attachments.ts'
+import { fetchAttachment, uploadImage } from './attachments.ts'
 import type { Board } from './board.ts'
 import type { Config } from './config.ts'
 import { type GitHub, GitHubError } from './github.ts'
-import { fetchClosed, fetchPickers, listOrgRepos } from './queries.ts'
+import { fetchClosed, fetchPickers, fetchRepoId, listOrgRepos } from './queries.ts'
 import { saveSelection } from './selection.ts'
 import type { Sync } from './sync.ts'
 
@@ -98,6 +102,17 @@ export function createApi(deps: { config: Config; gh: GitHub; board: Board; sync
     fetchAttachment(config.webUrl, config.token, z.uuid().parse(c.req.param('id'))),
   )
 
+  const tooLarge = (c: Context) =>
+    c.json({ code: 'rejected', message: 'Images must be at most 10 MB' } satisfies ApiError, 413)
+  app.post('/api/uploads/:repo', bodyLimit({ maxSize: MAX_UPLOAD_BYTES, onError: tooLarge }), async c => {
+    const repo = repoOf(c)
+    const type = z.enum(UPLOAD_TYPES).parse(c.req.header('content-type'))
+    const name = z.string().min(1).max(200).parse(c.req.query('name'))
+    const data = await c.req.arrayBuffer()
+    const id = await fetchRepoId(gh, config.org, repo)
+    return c.json(await uploadImage(config.uploadUrl, config.token, id, { name, type, data }))
+  })
+
   app.get('/api/closed/:repo', async c =>
     c.json(
       await fetchClosed(gh, config.org, repoOf(c), ItemKind.parse(c.req.query('kind')), c.req.query('after') ?? null),
@@ -115,6 +130,9 @@ export function createApi(deps: { config: Config; gh: GitHub; board: Board; sync
   )
   app.post('/api/items/:repo/:number/body', async c =>
     c.json(await actions.body(...itemOf(c), EditBody.parse(await json(c)))),
+  )
+  app.post('/api/items/:repo/:number/comment', async c =>
+    c.json(await actions.comment(...itemOf(c), CommentBody.parse(await json(c)))),
   )
   app.post('/api/items/:repo/:number/close', async c =>
     c.json(await actions.close(...itemOf(c), CloseBody.parse(await json(c)))),
@@ -151,8 +169,12 @@ function guard(allowedHosts: string[]): MiddlewareHandler {
     if (c.req.method !== 'GET') {
       const origin = c.req.header('origin') ?? ''
       const sameOrigin = origin === `http://${host}` || origin === `https://${host}`
-      const isJson = /^application\/json\s*(;|$)/i.test(c.req.header('content-type') ?? '')
-      if (!sameOrigin || !isJson) return c.text('Request refused', 403)
+      const type = c.req.header('content-type') ?? ''
+      // Neither can be sent by another site's plain form.
+      const expected = c.req.path.startsWith('/api/uploads/')
+        ? UPLOAD_TYPES.includes(type)
+        : /^application\/json\s*(;|$)/i.test(type)
+      if (!sameOrigin || !expected) return c.text('Request refused', 403)
     }
     await next()
   }

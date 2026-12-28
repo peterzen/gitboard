@@ -12,14 +12,15 @@ const props = defineProps<{ repo: string; number: number; view: 'pr' | 'issue'; 
 const emit = defineEmits<{ close: [] }>()
 
 const { detail, loadError, error, pending, run, reload } = useDetail(props.repo, props.number, props.view)
-/** While editing, Esc or a click outside must not close the modal and lose the draft. */
+/** While editing or writing a comment, Esc or a click outside must not close the modal and lose the draft. */
 const editing = ref(false)
+const commenting = ref(false)
 const now = useNow(60_000)
 const color = { OPEN: 'success', CLOSED: 'error', MERGED: 'purple' }
 </script>
 
 <template>
-  <v-dialog :model-value="true" max-width="1000" scrollable :persistent="editing" @update:model-value="emit('close')">
+  <v-dialog :model-value="true" max-width="1000" scrollable :persistent="editing || commenting" @update:model-value="emit('close')">
     <v-card>
       <div class="d-flex align-center ga-3 px-4 pt-3">
         <h2 class="text-title-large flex-grow-1 text-truncate" :title="detail?.title">
@@ -47,6 +48,7 @@ const color = { OPEN: 'success', CLOSED: 'error', MERGED: 'purple' }
       <PrModal
         v-if="detail?.kind === 'pr'"
         v-model:editing="editing"
+        v-model:commenting="commenting"
         :detail="detail"
         :org="org"
         :pending="pending"
@@ -57,6 +59,7 @@ const color = { OPEN: 'success', CLOSED: 'error', MERGED: 'purple' }
       <IssueModal
         v-else-if="detail?.kind === 'issue'"
         v-model:editing="editing"
+        v-model:commenting="commenting"
         :detail="detail"
         :pending="pending"
         :run="run"

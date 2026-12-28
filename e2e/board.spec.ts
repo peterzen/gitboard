@@ -233,6 +233,42 @@ test('uploaded images show in descriptions and comments', async ({ page, server 
     .toEqual([1, 1])
 })
 
+test('a comment can be written with a pasted image', async ({ page, server }) => {
+  server.fake.addIssue('api', { number: 88 })
+  await page.goto(`${server.url}/#/api/issue/88`)
+  const field = page.getByRole('textbox', { name: 'Add a comment' })
+  const paste = (text = '') =>
+    field.evaluate(async (el, text) => {
+      const canvas = Object.assign(document.createElement('canvas'), { width: 3, height: 2 })
+      const blob = await new Promise<Blob>(done => canvas.toBlob(b => done(b!)))
+      const data = new DataTransfer()
+      data.items.add(new File([blob], 'image.png', { type: 'image/png' }))
+      if (text) data.setData('text/plain', text)
+      return el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+    }, text)
+  await field.fill('Before  after')
+  await field.evaluate(el => (el as HTMLTextAreaElement).setSelectionRange(7, 7))
+  await paste()
+  await expect(field).toHaveValue(/^Before !\[image\]\(https:\/\/github\.com\/user-attachments\/assets\/[\w-]+\) after$/)
+  await page.keyboard.type('!')
+  await expect(field).toHaveValue(/\)! after$/)
+  // Text copied from an office app comes with a picture of itself, and is pasted as text.
+  expect(await paste('text')).toBe(true)
+  expect(server.fake.attachments.size).toBe(1)
+  // A draft must survive Esc and a click outside.
+  await page.keyboard.press('Escape')
+  await page.mouse.click(5, 5)
+  await expect(field).toHaveValue(/^Before/)
+  await page.getByRole('button', { name: 'Comment', exact: true }).click()
+  await expect(field).toHaveValue('')
+  await expect(page.getByRole('dialog')).toContainText('Comments (1)')
+  await expect
+    .poll(() => page.getByRole('img', { name: 'image' }).evaluate(i => (i as HTMLImageElement).naturalWidth))
+    .toBe(3)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
 test('changing repos updates the board', async ({ page, server }) => {
   server.fake.addRepo('web')
   await ready(page, server.url)

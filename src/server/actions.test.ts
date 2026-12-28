@@ -56,6 +56,18 @@ it.each([
   expect(await res.json()).toMatchObject({ code: 'rejected', message: expect.stringMatching(message) })
   expect(names()).toEqual([])
 })
+it('comments on an issue and on a PR', async () => {
+  expect((await (await issue('comment', { body: 'Hi' })).json()).comments).toMatchObject([{ author: 'me', body: 'Hi' }])
+  expect((await (await pr('comment', { body: 'Yo' })).json()).comments).toMatchObject([{ author: 'me', body: 'Yo' }])
+  expect(s.fake.mutations.map(m => m.input)).toEqual([
+    { subjectId: 'ISSUE_88', body: 'Hi' },
+    { subjectId: 'PR_412', body: 'Yo' },
+  ])
+})
+it('refuses an empty comment', async () => {
+  expect((await issue('comment', { body: ' \n' })).status).toBe(400)
+  expect(names()).toEqual([])
+})
 it('edits the description of an issue and of a PR', async () => {
   expect((await (await issue('body', { body: 'New', was: '' })).json()).body).toBe('New')
   expect((await (await pr('body', { body: 'Newer', was: '' })).json()).body).toBe('Newer')

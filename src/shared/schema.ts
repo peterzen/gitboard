@@ -179,6 +179,16 @@ export type ChangeBody = z.infer<typeof ChangeBody>
 export const EditBody = z.object({ kind: ItemKind, body: z.string(), was: z.string() })
 export type EditBody = z.infer<typeof EditBody>
 
+export const CommentBody = z.object({ kind: ItemKind, body: z.string().refine(b => b.trim() !== '') })
+export type CommentBody = z.infer<typeof CommentBody>
+
+/** What GitHub accepts as an uploaded image. */
+export const UPLOAD_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
+export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+
+export const Uploaded = z.object({ url: z.url() })
+export type Uploaded = z.infer<typeof Uploaded>
+
 export const CloseBody = z.union([
   z.object({ kind: z.literal('pr') }),
   z.object({ kind: z.literal('issue'), reason: z.enum(['COMPLETED', 'NOT_PLANNED']) }),
