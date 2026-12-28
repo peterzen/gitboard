@@ -1,41 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { makePrDetail } from '../../test/items.ts'
 import { mergeGate, needsAttention, prStatus } from './rules.ts'
 import type { Check, PrDetail } from './schema.ts'
 
-const pr = (overrides: Partial<PrDetail> = {}): PrDetail => ({
-  kind: 'pr',
-  repo: 'api',
-  number: 412,
-  title: 'Fix auth',
-  author: 'ana',
-  updatedAt: '2026-12-28T10:00:00Z',
-  createdAt: '2026-12-28T09:00:00Z',
-  labels: [],
-  assignees: [],
-  state: 'OPEN',
-  isDraft: false,
-  headOid: 'abc',
-  mergeable: 'MERGEABLE',
-  mergeState: 'CLEAN',
-  reviewDecision: null,
-  checks: 'SUCCESS',
-  id: 'PR_412',
-  body: '',
-  headRef: 'fix-auth',
-  baseRef: 'main',
-  additions: 1,
-  deletions: 1,
-  changedFiles: 1,
-  commitCount: 1,
-  lastCommit: { oid: 'abc', headline: 'Fix', at: '2026-12-28T09:00:00Z' },
-  checkRuns: [],
-  reviews: [],
-  comments: [],
-  linkedIssues: [],
-  mergeMethods: ['SQUASH'],
-  mergeQueue: false,
-  ...overrides,
-})
+const pr = makePrDetail
 const check = (state: Check['state'], required: boolean): Check => ({ name: 'e2e', state, url: null, required })
 
 describe('prStatus', () => {
