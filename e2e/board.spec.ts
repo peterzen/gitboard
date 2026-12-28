@@ -102,6 +102,19 @@ test('a modal link opens directly and Esc closes it', async ({ page, server }) =
   expect(new URL(page.url()).hash).toBe('')
 })
 
+test('the caret expands a card to 15 of each, and back', async ({ page, server }) => {
+  for (let n = 1; n <= 20; n++) {
+    server.fake.addPr('api', { number: 1000 + n })
+    server.fake.addIssue('api', { number: 2000 + n })
+  }
+  await ready(page, server.url)
+  const rows = card(page).locator('[data-item]')
+  await card(page).getByRole('button', { name: 'Show more' }).click()
+  await expect(rows).toHaveCount(30)
+  await card(page).getByRole('button', { name: 'Show fewer' }).click()
+  await expect(rows).toHaveCount(6)
+})
+
 test('changing repos updates the board', async ({ page, server }) => {
   server.fake.addRepo('web')
   await ready(page, server.url)
