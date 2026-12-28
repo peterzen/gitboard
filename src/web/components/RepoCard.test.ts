@@ -21,6 +21,27 @@ it('shows total counts and the 3 latest of each', () => {
   expect(rows(w)).toEqual([1, 2, 3, 11, 12, 13])
   expect(w.findAll('a').some(a => a.attributes('href') === '#/api/all')).toBe(true)
 })
+it('expands to the 15 latest of each, and back', async () => {
+  const numbers = (from: number, n: number) => Array.from({ length: n }, (_, i) => from + i)
+  const w = card({
+    prs: numbers(1, 20).map(number => makePr({ number })),
+    issues: numbers(101, 20).map(number => makeIssue({ number })),
+  })
+  const caret = w.get('button[aria-label="Show more"]')
+  expect(caret.attributes('aria-expanded')).toBe('false')
+  await caret.trigger('click')
+  expect(rows(w)).toEqual([...numbers(1, 15), ...numbers(101, 15)])
+  const less = w.get('button[aria-label="Show fewer"]')
+  expect(less.attributes('aria-expanded')).toBe('true')
+  await less.trigger('click')
+  expect(rows(w)).toEqual([1, 2, 3, 101, 102, 103])
+})
+it('has no caret when there is nothing more to show', () => {
+  const prs = [1, 2, 3, 4].map(number => makePr({ number }))
+  expect(card({ prs: prs.slice(0, 3) }).find('button').exists()).toBe(false)
+  expect(card({ prs }).find('button').exists()).toBe(true)
+  expect(card({ prs }, { attention: true }).find('button').exists()).toBe(false)
+})
 it('uses the singular for one', () => {
   expect(card({ prs: [makePr()], issues: [makeIssue()] }).text()).toMatch(/1 PR(?!s).*1 issue(?!s)/s)
 })
