@@ -31,7 +31,7 @@ const names = computed(() => repos.value.map(r => r.name))
     <v-main>
       <div class="board">
         <FeedList :feed="feed" :repos="names" :loaded="loaded" class="board-feed" />
-        <RepoGrid :repos="repos" :feed="feed" :org="org" :attention="attention" :loaded="loaded" />
+        <RepoGrid :repos="repos" :org="org" :attention="attention" :loaded="loaded" />
       </div>
     </v-main>
     <ViewAllModal

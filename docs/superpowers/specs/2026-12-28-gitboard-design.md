@@ -123,7 +123,7 @@ FEED         [All ▾] │ api          4 PRs  11 issues  [View all]
 Repo cards form a responsive grid (stacked above only to fit the text).
 
 - **Feed:** newest first. PR opened, merged, closed, reopened; issue opened, closed, reopened. Filterable by repo. Capped at 500 lines **[call]**.
-- **Cards:** open counts plus the 3 most recently updated PRs and 3 issues **[call]**. A caret expands a card to 15 of each. Most recently active repo first. To avoid cards moving under the pointer, reordering waits while the pointer is over the grid **[call]**.
+- **Cards:** open counts plus the 3 most recently updated PRs and 3 issues **[call]**. A caret expands a card to 15 of each. Ordered by repo name, so cards never move.
 - **PR status shown,** first match wins **[call]**: draft, conflicts, checks failing (any check, required or not), changes requested, checks running, ready to merge (GitHub would accept the merge now), review needed, blocked (any other reason).
 - **Needs attention:** filters to PRs with failing checks, changes requested, or ready to merge.
 - **Clicks:** a row or feed line opens its modal; ↗ on a PR row opens the changes tab.
