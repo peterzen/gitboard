@@ -1,0 +1,148 @@
+import { test as base, expect, type Page } from '@playwright/test'
+import type { Config } from '../src/server/config.ts'
+import { startTestServer, type TestServer, TOKEN } from '../test/server.ts'
+
+const test = base.extend<{ config: Partial<Config>; server: TestServer; problems: string[] }>({
+  config: [{}, { option: true }],
+  server: async ({ config }, use) => {
+    const server = await startTestServer(config)
+    await use(server)
+    await server.stop()
+  },
+  /** Every page must load without console errors, including blocked scripts. */
+  problems: [
+    async ({ page }, use) => {
+      const problems: string[] = []
+      page.on('pageerror', e => problems.push(String(e)))
+      page.on('console', m => {
+        if (m.type() === 'error') problems.push(m.text())
+      })
+      await use(problems)
+      expect(problems).toEqual([])
+    },
+    { auto: true },
+  ],
+})
+
+const card = (page: Page) => page.locator('[data-repo="api"]')
+const chip = (page: Page) => page.getByRole('status')
+const ready = async (page: Page, url: string) => {
+  await page.goto(url)
+  await expect(card(page)).toContainText(/\d+ PRs?/)
+}
+
+test('a webhook reaches the feed and card without a reload', async ({ page, server }) => {
+  await ready(page, server.url)
+  server.fake.addIssue('api', { number: 9, title: 'Fresh issue' })
+  await server.webhook('issues', { issue: { number: 9 } })
+  await expect(page.getByRole('region', { name: 'Feed' })).toContainText('Issue #9 opened')
+  await expect(card(page)).toContainText('Fresh issue')
+  await expect(chip(page)).toContainText('live')
+})
+
+test('shows errors from GitHub instead of looking live', async ({ page, server }) => {
+  await ready(page, server.url)
+  server.fake.failNext('auth', 'Bad credentials')
+  await server.webhook('issues', { issue: { number: 9 } })
+  await expect(chip(page)).toContainText('disconnected')
+})
+
+test('reconnects by itself after the server restarts', async ({ page, server, problems }) => {
+  await ready(page, server.url)
+  await page.route('**/api/events', route => route.fulfill({ status: 502 }))
+  await page.evaluate(() => fetch('/api/repos')) // the page itself stays usable
+  await page.reload()
+  await expect(chip(page)).toContainText('disconnected')
+  await page.unroute('**/api/events')
+  await expect(chip(page)).toContainText('live', { timeout: 10_000 })
+  problems.length = 0 // the browser logs the simulated 502s
+})
+
+test('merge from the modal', async ({ page, server }) => {
+  server.fake.addPr('api', { number: 412, title: 'Fix auth' })
+  await ready(page, server.url)
+  await page.getByRole('link', { name: 'Fix auth' }).last().click()
+  await expect(page.getByRole('link', { name: 'Review changes ↗' })).toHaveAttribute(
+    'href',
+    'https://github.com/o/api/pull/412/files',
+  )
+  await page.getByRole('button', { name: 'Squash and merge' }).click()
+  await page.getByRole('button', { name: 'Confirm merge' }).dblclick()
+  await expect(page.getByRole('dialog')).toContainText('MERGED')
+  await page.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(card(page)).toContainText('0 PRs')
+  expect(server.fake.mutations.map(m => m.name)).toEqual(['mergePullRequest'])
+})
+
+test('a cancelled tag edit is forgotten, and a saved one is applied', async ({ page, server }) => {
+  server.fake.repos.get('api')!.labels = [{ id: 'L1', name: 'bug', color: 'd73a4a' }]
+  server.fake.addIssue('api', { number: 88 })
+  await page.goto(`${server.url}/#/api/issue/88`)
+  const edit = page.getByRole('button', { name: 'Edit tags' })
+  const bug = page.getByRole('checkbox', { name: 'bug' })
+  await edit.click()
+  await bug.check()
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await edit.click()
+  await expect(bug).not.toBeChecked()
+  await bug.check()
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByRole('dialog')).toContainText('bug')
+  expect(server.fake.mutations).toEqual([
+    { name: 'addLabelsToLabelable', input: { labelableId: 'ISSUE_88', labelIds: ['L1'] } },
+  ])
+})
+
+test('a modal link opens directly and Esc closes it', async ({ page, server }) => {
+  server.fake.addIssue('api', { number: 88, title: 'Login loops' })
+  await page.goto(`${server.url}/#/api/issue/88`)
+  await expect(page.getByRole('dialog')).toContainText('Login loops')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect(new URL(page.url()).hash).toBe('')
+})
+
+test('changing repos updates the board', async ({ page, server }) => {
+  server.fake.addRepo('web')
+  await ready(page, server.url)
+  await page.getByRole('button', { name: 'Repos' }).click()
+  await page.getByRole('checkbox', { name: 'web' }).check()
+  await page.getByRole('checkbox', { name: 'api' }).uncheck()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('[data-repo="web"]')).toContainText('No open items')
+  await expect(card(page)).toHaveCount(0)
+})
+
+test('the page never receives the token', async ({ page, server }) => {
+  const bodies: Promise<string>[] = []
+  page.on('response', r => {
+    if (!r.url().endsWith('/api/events')) bodies.push(r.text().catch(() => ''))
+  })
+  server.fake.addPr('api', { number: 412 })
+  await page.goto(`${server.url}/#/api/pr/412`)
+  await expect(page.getByRole('dialog')).toContainText('OPEN')
+  const stream = await server.stream()
+  const first = JSON.stringify(await stream.next())
+  stream.close()
+  expect(bodies.length).toBeGreaterThan(3)
+  for (const body of [first, ...(await Promise.all(bodies))]) expect(body).not.toContain(TOKEN)
+})
+
+test.describe('with a short refresh', () => {
+  test.use({ config: { refreshMs: 1_000 } })
+
+  test('a missed webhook is recovered by the refresh and says so', async ({ page, server }) => {
+    test.setTimeout(40_000)
+    await ready(page, server.url)
+    await server.webhook('issues', { issue: { number: 1 } }) // proves the app is installed
+    server.fake.addIssue('api', {
+      number: 9,
+      title: 'Missed issue',
+      createdAt: new Date(Date.now() + 6_000).toISOString(), // well after that webhook
+    })
+    await expect(card(page)).toContainText('Missed issue')
+    await expect(chip(page)).toContainText('webhooks quiet, refreshing every 1s', { timeout: 20_000 })
+    await server.webhook('issues', { issue: { number: 9 } })
+    await expect(chip(page)).toContainText('live')
+  })
+})

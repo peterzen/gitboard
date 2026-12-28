@@ -4,7 +4,7 @@ import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
   plugins: [vue(), vuetify({ autoImport: true })],
-  build: { outDir: 'dist/web' },
+  build: { outDir: 'dist/web', chunkSizeWarningLimit: 1000 },
   server: {
     // Keep the browser's Host header: the server compares it with Origin.
     proxy: { '/api': { target: 'http://127.0.0.1:4000', changeOrigin: false } },

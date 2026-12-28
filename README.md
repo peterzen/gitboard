@@ -1,0 +1,81 @@
+# gitboard
+
+A one-page, near-real-time view of pull requests and issues across selected repos in one GitHub organization. You can set tags and assignees, close and reopen items, and merge pull requests.
+
+> **There is no login.** Anyone who can open the dashboard can act on GitHub as the owner of the token. Run it only on a network you trust, and never expose the dashboard port to the internet.
+
+## Set up
+
+You need Node 24 or later.
+
+### 1. Token
+
+Create a [classic token](https://github.com/settings/tokens) with the `repo` and `read:org` scopes. Fine-grained tokens can't read check results, which the PR statuses need. The account needs write access to the repos. If your organization uses SAML single sign-on, authorize the token for it.
+
+### 2. Settings
+
+```sh
+npm install
+cp .env.example .env
+```
+
+| Setting | Meaning | Default |
+|---|---|---|
+| `GITHUB_TOKEN` | The token from step 1 | required |
+| `GITHUB_ORG` | The organization to watch | required |
+| `GITHUB_WEBHOOK_SECRET` | A long random string, such as from `openssl rand -hex 32` | required |
+| `HOST` | Address the dashboard listens on. Use `0.0.0.0` to reach it from other machines | `127.0.0.1` |
+| `PORT` | Dashboard port | `4000` |
+| `WEBHOOK_PORT` | Port that receives webhooks | `4001` |
+| `ALLOWED_HOSTS` | Other names or addresses you open the dashboard by, separated by commas, such as `board.lan,10.0.0.5`. Without this, opening it by another name is refused | none |
+| `REFRESH_SECONDS` | Time between backup refreshes, at least 10 | `60` |
+| `DATA_DIR` | Folder for the saved repo selection | `data` |
+| `GITHUB_API_URL` | GitHub's API address | `https://api.github.com` |
+
+### 3. Webhook address
+
+GitHub must be able to reach `WEBHOOK_PORT` from the internet, for example through a reverse proxy or tunnel. Expose **only** that port. It accepts nothing but signed deliveries at `/webhook`.
+
+### 4. GitHub App
+
+The app only delivers webhooks. All reads and actions use your token.
+
+1. In your organization, open Settings → Developer settings → GitHub Apps → New GitHub App.
+2. Enter a name and any homepage URL.
+3. Under Webhook, keep Active on. Set the URL to `https://<your public address>/webhook` and the secret to `GITHUB_WEBHOOK_SECRET`.
+4. Under Repository permissions, choose **Read-only** for Pull requests, Issues, Checks and Commit statuses.
+5. Subscribe to: Pull request, Pull request review, Issues, Issue comment, Check run, Check suite, Status.
+6. Create the app. If GitHub offers a content type for its webhook, choose `application/json`.
+7. Choose Install App, then select the repos to watch.
+
+A repo without the app still works, but updates only with each refresh.
+
+## Run
+
+```sh
+npm run build
+npm start
+```
+
+Open http://localhost:4000 and choose repos from the Repos menu.
+
+## How it stays current
+
+- **Webhooks** say which item changed. The server then asks GitHub for that item, so a delivery's own contents are never shown.
+- **A refresh** every `REFRESH_SECONDS` catches anything webhooks missed. It costs about 2 of your 5,000 hourly GitHub points per repo, more for repos with over 25 open PRs or issues, and slows down to use at most half of what is left.
+
+| Indicator | Meaning |
+|---|---|
+| live | Connected, with no sign of missed webhooks |
+| webhooks quiet | A refresh found something no webhook announced. Check the app's recent deliveries on GitHub |
+| disconnected | GitHub or the gitboard server can't be reached. Hover for the reason |
+
+## Develop
+
+| Command | Does |
+|---|---|
+| `npm run dev` | Runs the server and page with live reload, at http://localhost:5173 |
+| `npm run check` | Type check and unit tests |
+| `npm run e2e` | Browser tests. Run `npx playwright install chromium` once first |
+
+Tests use a fake GitHub and never touch real repos.
