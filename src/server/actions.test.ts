@@ -85,6 +85,14 @@ it.each(['MERGE', 'REBASE'])('updates a branch by %s', async method => {
   ])
   expect(await res.json()).toMatchObject({ headOid: 'updated', mergeState: 'CLEAN' })
 })
+it('converts a PR to a draft and marks it ready again', async () => {
+  expect((await (await s.post('/api/items/api/412/draft', { draft: true })).json()).isDraft).toBe(true)
+  expect((await (await s.post('/api/items/api/412/draft', { draft: false })).json()).isDraft).toBe(false)
+  expect(s.fake.mutations).toEqual([
+    { name: 'convertPullRequestToDraft', input: { pullRequestId: 'PR_412' } },
+    { name: 'markPullRequestReadyForReview', input: { pullRequestId: 'PR_412' } },
+  ])
+})
 it('refuses to update a branch that moved', async () => {
   const res = await s.post('/api/items/api/412/branch', { method: 'REBASE', headOid: 'old' })
   expect(res.status).toBe(409)

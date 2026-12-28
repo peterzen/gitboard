@@ -4,6 +4,7 @@ import {
   type ChangeBody,
   type CloseBody,
   Detail,
+  type DraftBody,
   type EditBody,
   type ItemKind,
   type MergeBody,
@@ -75,6 +76,7 @@ export const api = {
   body: (repo: string, number: number, body: EditBody) => act(repo, number, 'body', body),
   close: (repo: string, number: number, body: CloseBody) => act(repo, number, 'close', body),
   reopen: (repo: string, number: number, body: ReopenBody) => act(repo, number, 'reopen', body),
+  draft: (repo: string, number: number, body: DraftBody) => act(repo, number, 'draft', body),
   updateBranch: (repo: string, number: number, body: UpdateBranchBody) => act(repo, number, 'branch', body),
   merge: (repo: string, number: number, body: MergeBody) => act(repo, number, 'merge', body),
 }

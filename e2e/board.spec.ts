@@ -97,6 +97,21 @@ test('a picker opens with its search focused and the selected items first', asyn
   }
 })
 
+test('a draft can be marked ready, and turned back into a draft', async ({ page, server }) => {
+  server.fake.addPr('api', { number: 412, isDraft: true })
+  await page.goto(`${server.url}/#/api/pr/412`)
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('DRAFT')
+  await page.getByRole('button', { name: 'Ready for review' }).click()
+  await expect(page.getByRole('button', { name: 'Squash and merge' })).toBeEnabled()
+  await expect(dialog).not.toContainText('DRAFT')
+  await page.getByRole('button', { name: 'Choose status change' }).click()
+  await page.getByText('Convert to draft').click()
+  await page.getByRole('button', { name: 'Convert to draft' }).click()
+  await expect(dialog).toContainText('DRAFT')
+  await expect(page.getByRole('button', { name: 'Ready for review' })).toBeVisible()
+})
+
 test('an outdated branch can be rebased', async ({ page, server }) => {
   server.fake.addPr('api', { number: 412, mergeStateStatus: 'BEHIND' })
   await page.goto(`${server.url}/#/api/pr/412`)

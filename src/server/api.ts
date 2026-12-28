@@ -6,6 +6,7 @@ import {
   type ApiError,
   ChangeBody,
   CloseBody,
+  DraftBody,
   EditBody,
   ItemKind,
   MergeBody,
@@ -109,6 +110,9 @@ export function createApi(deps: { config: Config; gh: GitHub; board: Board; sync
   )
   app.post('/api/items/:repo/:number/reopen', async c =>
     c.json(await actions.reopen(...itemOf(c), ReopenBody.parse(await json(c)).kind)),
+  )
+  app.post('/api/items/:repo/:number/draft', async c =>
+    c.json(await actions.draft(...itemOf(c), DraftBody.parse(await json(c)))),
   )
   app.post('/api/items/:repo/:number/branch', async c =>
     c.json(await actions.updateBranch(...itemOf(c), UpdateBranchBody.parse(await json(c)))),

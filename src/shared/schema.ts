@@ -197,6 +197,9 @@ export type UpdateMethod = z.infer<typeof UpdateMethod>
 export const UpdateBranchBody = z.object({ method: UpdateMethod, headOid: z.string() })
 export type UpdateBranchBody = z.infer<typeof UpdateBranchBody>
 
+export const DraftBody = z.object({ draft: z.boolean() })
+export type DraftBody = z.infer<typeof DraftBody>
+
 export const ApiError = z.object({
   code: z.enum(['head_moved', 'body_changed', 'blocked', 'rejected', 'not_found', 'unavailable']),
   message: z.string(),

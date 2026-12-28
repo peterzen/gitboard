@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { mergeGate } from '../shared/rules.ts'
-import type { ApiError, ChangeBody, CloseBody, Detail, EditBody, ItemKind, MergeBody, UpdateBranchBody } from '../shared/schema.ts'
+import type { ApiError, ChangeBody, CloseBody, Detail, DraftBody, EditBody, ItemKind, MergeBody, UpdateBranchBody } from '../shared/schema.ts'
 import { type GitHub, GitHubError } from './github.ts'
 import { fetchIssueDetail, fetchPrDetail } from './queries.ts'
 import type { Sync } from './sync.ts'
@@ -19,6 +19,7 @@ export interface Actions {
   body(repo: string, number: number, body: EditBody): Promise<Detail>
   close(repo: string, number: number, body: CloseBody): Promise<Detail>
   reopen(repo: string, number: number, kind: ItemKind): Promise<Detail>
+  draft(repo: string, number: number, body: DraftBody): Promise<Detail>
   updateBranch(repo: string, number: number, body: UpdateBranchBody): Promise<Detail>
   merge(repo: string, number: number, body: MergeBody): Promise<Detail>
 }
@@ -34,6 +35,8 @@ const INPUT_TYPES = {
   reopenIssue: 'ReopenIssueInput',
   closePullRequest: 'ClosePullRequestInput',
   reopenPullRequest: 'ReopenPullRequestInput',
+  convertPullRequestToDraft: 'ConvertPullRequestToDraftInput',
+  markPullRequestReadyForReview: 'MarkPullRequestReadyForReviewInput',
   updatePullRequestBranch: 'UpdatePullRequestBranchInput',
   mergePullRequest: 'MergePullRequestInput',
 } as const
@@ -123,6 +126,11 @@ export function createActions({ gh, org, sync }: { gh: GitHub; org: string; sync
     reopen: (repo, number, kind) =>
       change(repo, number, kind, id =>
         kind === 'pr' ? mutate('reopenPullRequest', { pullRequestId: id }) : mutate('reopenIssue', { issueId: id }),
+      ),
+
+    draft: (repo, number, { draft }) =>
+      change(repo, number, 'pr', id =>
+        mutate(draft ? 'convertPullRequestToDraft' : 'markPullRequestReadyForReview', { pullRequestId: id }),
       ),
 
     updateBranch: (repo, number, { method, headOid }) =>

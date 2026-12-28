@@ -125,6 +125,8 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
     } else if (name === 'reopenIssue' || name === 'reopenPullRequest') {
       item.state = 'OPEN'
       record('ReopenedEvent')
+    } else if (name === 'convertPullRequestToDraft' || name === 'markPullRequestReadyForReview') {
+      item.isDraft = name === 'convertPullRequestToDraft'
     } else if (name === 'updatePullRequestBranch') {
       item.headRefOid = 'updated'
       item.mergeStateStatus = 'CLEAN'

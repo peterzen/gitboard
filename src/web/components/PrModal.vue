@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { mdiChevronDown } from '@mdi/js'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { mergeGate } from '../../shared/rules.ts'
 import type { MergeMethod, PrDetail, UpdateMethod } from '../../shared/schema.ts'
 import { api, type ApiFailure } from '../api.ts'
@@ -13,6 +12,7 @@ import DetailField from './DetailField.vue'
 import ItemLayout from './ItemLayout.vue'
 import ItemPickers from './ItemPickers.vue'
 import MergeDialog, { type SeenPr } from './MergeDialog.vue'
+import SplitButton from './SplitButton.vue'
 
 const props = defineProps<{
   detail: PrDetail
@@ -30,14 +30,21 @@ const METHODS: Record<MergeMethod, string> = {
   REBASE: 'Rebase and merge',
 }
 const picked = ref<MergeMethod | null>(null)
-const method = computed(() => {
-  const allowed = props.detail.mergeMethods
-  return picked.value && allowed.includes(picked.value) ? picked.value : (allowed[0] ?? 'MERGE')
+const method = computed({
+  get: () => {
+    const allowed = props.detail.mergeMethods
+    return picked.value && allowed.includes(picked.value) ? picked.value : (allowed[0] ?? 'MERGE')
+  },
+  set: m => (picked.value = m),
 })
-const UPDATES: Record<UpdateMethod, { name: string; choice: string }> = {
-  MERGE: { name: 'Update branch', choice: 'Update with merge commit' },
-  REBASE: { name: 'Rebase branch', choice: 'Update with rebase' },
-}
+const methods = computed(() => {
+  const allowed = props.detail.mergeMethods
+  return (allowed.length ? allowed : [method.value]).map(m => ({ value: m, label: METHODS[m] }))
+})
+const UPDATES: { value: UpdateMethod; label: string; choice: string }[] = [
+  { value: 'MERGE', label: 'Update branch', choice: 'Update with merge commit' },
+  { value: 'REBASE', label: 'Rebase branch', choice: 'Update with rebase' },
+]
 const updateMethod = ref<UpdateMethod>('MERGE')
 const updateBranch = () => {
   const { repo, number, headOid } = props.detail
@@ -80,6 +87,26 @@ const conflicts = computed(
 
 const act = (name: 'close' | 'reopen') =>
   props.run(name, () => api[name](props.detail.repo, props.detail.number, { kind: 'pr' }))
+
+type Status = 'ready' | 'draft' | 'close'
+const CLOSE = { value: 'close', label: 'Close PR' } as const
+const statuses = computed((): { value: Status; label: string }[] =>
+  props.detail.isDraft
+    ? [{ value: 'ready', label: 'Ready for review' }, CLOSE]
+    : [CLOSE, { value: 'draft', label: 'Convert to draft' }],
+)
+const status = ref<Status>(statuses.value[0]!.value)
+// What was picked may no longer apply, so start over from the default.
+watch(
+  () => props.detail.isDraft,
+  () => (status.value = statuses.value[0]!.value),
+)
+function changeStatus() {
+  if (status.value === 'close') return act('close')
+  const { repo, number } = props.detail
+  const draft = status.value === 'draft'
+  return props.run('draft', () => api.draft(repo, number, { draft }))
+}
 </script>
 
 <template>
@@ -131,53 +158,34 @@ const act = (name: 'close' | 'reopen') =>
 
     <template #actions>
       <span v-if="detail.state === 'OPEN' && !gate.allowed" class="text-medium-emphasis">{{ gate.reason }}</span>
-      <div v-if="detail.state === 'OPEN' && detail.mergeState === 'BEHIND'" class="d-flex align-center">
-        <v-btn variant="tonal" :disabled="!!pending" :loading="pending === 'branch'" @click="updateBranch">
-          {{ UPDATES[updateMethod].name }}
-        </v-btn>
-        <v-menu>
-          <template #activator="{ props: activator }">
-            <v-btn
-              v-bind="activator"
-              :icon="mdiChevronDown"
-              :disabled="!!pending"
-              size="small"
-              variant="text"
-              aria-label="Choose update method"
-            />
-          </template>
-          <v-list>
-            <v-list-item v-for="(u, m) in UPDATES" :key="m" :data-update="m" @click="updateMethod = m">
-              {{ u.choice }}
-            </v-list-item>
-          </v-list>
-        </v-menu>
-      </div>
+      <SplitButton
+        v-if="detail.state === 'OPEN' && detail.mergeState === 'BEHIND'"
+        v-model="updateMethod"
+        :options="UPDATES"
+        menu-label="Choose update method"
+        :disabled="!!pending"
+        :loading="pending === 'branch'"
+        @run="updateBranch"
+      />
       <v-spacer />
       <template v-if="detail.state === 'OPEN'">
-        <v-btn :disabled="!!pending" :loading="pending === 'close'" @click="act('close')">Close PR</v-btn>
-        <div class="d-flex">
-          <v-btn color="primary" variant="flat" :disabled="!gate.allowed || !!pending" @click="merging = true">
-            {{ METHODS[method] }}
-          </v-btn>
-          <v-menu v-if="detail.mergeMethods.length > 1">
-            <template #activator="{ props: activator }">
-              <v-btn
-                v-bind="activator"
-                :icon="mdiChevronDown"
-                :disabled="!gate.allowed || !!pending"
-                size="small"
-                variant="text"
-                aria-label="Choose merge method"
-              />
-            </template>
-            <v-list>
-              <v-list-item v-for="m in detail.mergeMethods" :key="m" :data-method="m" @click="picked = m">
-                {{ METHODS[m] }}
-              </v-list-item>
-            </v-list>
-          </v-menu>
-        </div>
+        <SplitButton
+          v-model="status"
+          :options="statuses"
+          menu-label="Choose status change"
+          :disabled="!!pending"
+          :loading="pending === 'close' || pending === 'draft'"
+          @run="changeStatus"
+        />
+        <SplitButton
+          v-model="method"
+          :options="methods"
+          menu-label="Choose merge method"
+          color="primary"
+          variant="flat"
+          :disabled="!gate.allowed || !!pending"
+          @run="merging = true"
+        />
       </template>
       <v-btn
         v-else-if="detail.state === 'CLOSED'"
