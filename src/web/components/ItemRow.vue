@@ -3,6 +3,7 @@ import type { Issue, Pr } from '../../shared/schema.ts'
 import { changesUrl } from '../links.ts'
 import { age, useNow } from '../time.ts'
 import { hashFor } from '../useModalRoute.ts'
+import ActivityDot from './ActivityDot.vue'
 import StatusText from './StatusText.vue'
 import TagChip from './TagChip.vue'
 
@@ -20,7 +21,7 @@ const now = useNow(60_000)
       :class="{ done: item.state !== 'OPEN' }"
       :href="hashFor({ repo: item.repo, view: item.kind, number: item.number })"
       :title="item.title"
-      >{{ item.title }}</a
+      ><ActivityDot :repo="item.repo" :number="item.number" />{{ item.title }}</a
     >
     <template v-if="detailed">
       <span class="text-medium-emphasis text-no-wrap">@{{ item.author }}</span>

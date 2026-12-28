@@ -1,32 +1,48 @@
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { type FakeGitHub, startFakeGitHub } from '../../test/fake-github.ts'
 import { type Board, createBoard } from './board.ts'
+import { openDatabase } from './database.ts'
 import { createGitHub } from './github.ts'
 import { createSync, nextDelayMs, type Sync } from './sync.ts'
+import { createTracker } from './tracker.ts'
 
 const HOUR = 3_600_000
 let fake: FakeGitHub
 let board: Board
 let sync: Sync
+let db: DatabaseSync
 
 const feed = () => board.snapshot().feed
 const health = () => board.snapshot().health
 const repo = (name: string) => board.snapshot().repos.find(r => r.name === name)!
 const later = (ms: number) => new Date(Date.now() + ms).toISOString()
+const unread = () => board.snapshot().unread.api ?? []
+const start = () => {
+  board = createBoard('o')
+  const tracker = createTracker({ db, onChange: board.setUnread })
+  sync = createSync({ gh: createGitHub({ token: 't', apiUrl: fake.url }), board, tracker, org: 'o' })
+}
+const comment = (number: number, author = 'sam') =>
+  fake.repos.get('api')!.items.get(number)!.comments.nodes.push({ author: { login: author }, createdAt: later(0), body: 'Hi' })
 const requests = (operation: string) => fake.requests.filter(r => r === operation).length
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
   fake = await startFakeGitHub()
   fake.addRepo('api')
-  board = createBoard('o')
-  sync = createSync({ gh: createGitHub({ token: 't', apiUrl: fake.url }), board, org: 'o' })
+  db = openDatabase(mkdtempSync(join(tmpdir(), 'gitboard-')))
+  start()
   await sync.setRepos(['api'])
   fake.requests.length = 0
 })
 afterEach(async () => {
   sync.stop()
   vi.useRealTimers()
+  if (db.isOpen) db.close()
   await fake.close()
 })
 
@@ -120,7 +136,8 @@ it('reports a failure even when it joined a load already under way', async () =>
 })
 it('checks the token even when no repos are selected', async () => {
   const empty = createBoard('o')
-  const other = createSync({ gh: createGitHub({ token: 't', apiUrl: fake.url }), board: empty, org: 'o' })
+  const tracker = createTracker({ db, onChange: empty.setUnread })
+  const other = createSync({ gh: createGitHub({ token: 't', apiUrl: fake.url }), board: empty, tracker, org: 'o' })
   expect(empty.snapshot().health.state).toBe('connecting')
   fake.failNext('auth')
   await other.setRepos([])
@@ -212,4 +229,78 @@ it('sends nothing for items while rate limited', async () => {
   fake.requests.length = 0
   await sync.syncItem('api', 9)
   expect(fake.requests).toEqual([])
+})
+
+it('flags a comment found by a refresh', async () => {
+  fake.addIssue('api', { number: 7 })
+  await sync.refreshAll()
+  await sync.syncItem('api', 7)
+  comment(7)
+  await sync.refreshAll()
+  expect(unread()).toMatchObject([{ number: 7, created: true, comments: 1 }])
+})
+it('flags a comment announced by a webhook', async () => {
+  fake.addIssue('api', { number: 7, createdAt: later(-HOUR) })
+  await sync.refreshAll()
+  comment(7)
+  await sync.syncItem('api', 7)
+  expect(unread()).toMatchObject([{ number: 7, comments: 1 }])
+})
+it('stays quiet when a webhook arrives during the first load', async () => {
+  const web = fake.addRepo('web')
+  fake.addIssue('web', { number: 1, createdAt: later(-HOUR) })
+  const held = fake.hold('RepoBoard')
+  const adding = sync.setRepos(['api', 'web'])
+  await held.reached
+  await sync.syncItem('web', 1)
+  held.release()
+  await adding
+  expect(board.snapshot().unread.web ?? []).toEqual([])
+  expect(web.items.size).toBe(1)
+})
+it('learns that a missing item was merged', async () => {
+  const pr = fake.addPr('api', { number: 7, createdAt: later(-HOUR) })
+  await sync.setRepos([])
+  db.exec('DELETE FROM entity')
+  await sync.setRepos(['api'])
+  pr.state = 'MERGED'
+  await sync.refreshAll()
+  expect(unread()).toMatchObject([{ number: 7, status: { from: 'ready', to: 'merged' } }])
+  fake.requests.length = 0
+  await sync.refreshAll()
+  expect(requests('Item')).toBe(0)
+})
+it('forgets an item GitHub no longer has', async () => {
+  fake.addIssue('api', { number: 7 })
+  await sync.refreshAll()
+  expect(unread()).toHaveLength(1)
+  fake.repos.get('api')!.items.delete(7)
+  await sync.refreshAll()
+  expect(unread()).toEqual([])
+})
+it('flags what changed while the server was off, once', async () => {
+  const pr = fake.addPr('api', { number: 7, createdAt: later(-HOUR), statusCheckRollup: { state: 'FAILURE' } })
+  await sync.refreshAll()
+  await sync.syncItem('api', 7)
+  const before = unread()
+  sync.stop()
+  pr.statusCheckRollup = null
+  comment(7)
+  start()
+  await sync.setRepos(['api'])
+  const after = unread()
+  expect(after).toMatchObject([{ number: 7, comments: 1, status: { to: 'ready' } }])
+  expect(after).not.toEqual(before)
+  await sync.refreshAll()
+  expect(unread()).toEqual(after)
+})
+it('still loads the board when the database fails', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  db.close()
+  fake.addIssue('api', { number: 7 })
+  await sync.refreshAll()
+  await sync.syncItem('api', 7)
+  expect(repo('api')).toMatchObject({ error: null, issues: [{ number: 7 }] })
+  expect(health().state).toBe('live')
+  warn.mockRestore()
 })

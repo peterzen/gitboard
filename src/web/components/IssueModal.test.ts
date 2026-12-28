@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, expect, it, vi } from 'vitest'
-import { makeIssueDetail } from '../../../test/items.ts'
+import { makeIssueDetail, makeReply } from '../../../test/items.ts'
 import { mountWithVuetify, settle } from '../../../test/mount.ts'
 import type { Detail } from '../../shared/schema.ts'
 import { api } from '../api.ts'
@@ -29,7 +29,7 @@ async function openCloseMenu() {
 it('shows the description, comments and linked PRs', () => {
   const text = modal({
     body: 'Redirects **forever**',
-    comments: [{ author: 'sam', at: '2026-12-27T10:00:00Z', body: 'Same on iOS', reviewState: null }],
+    comments: [{ id: 'C_1', author: 'sam', at: '2026-12-27T10:00:00Z', body: 'Same on iOS', reviewState: null, own: false }],
     linkedPrs: [412],
   }).text()
   expect(text).toMatch(/Redirects forever[\s\S]*Comments \(1\)[\s\S]*@sam[\s\S]*Same on iOS/)
@@ -45,7 +45,7 @@ it.each([
   ['Completed', { kind: 'issue', reason: 'COMPLETED' }],
   ['Not planned', { kind: 'issue', reason: 'NOT_PLANNED' }],
 ])('closes as %s', async (text, body) => {
-  const close = vi.spyOn(api, 'close').mockResolvedValue(makeIssueDetail())
+  const close = vi.spyOn(api, 'close').mockResolvedValue(makeReply(makeIssueDetail()))
   modal()
   await openCloseMenu()
   button(text)!.click()
@@ -53,7 +53,7 @@ it.each([
   expect(close).toHaveBeenCalledExactlyOnceWith('api', 88, body)
 })
 it('closes as a duplicate of a number', async () => {
-  const close = vi.spyOn(api, 'close').mockResolvedValue(makeIssueDetail())
+  const close = vi.spyOn(api, 'close').mockResolvedValue(makeReply(makeIssueDetail()))
   modal()
   await openCloseMenu()
   const input = document.querySelector<HTMLInputElement>('input[aria-label="Duplicate of #"]')!
@@ -65,7 +65,7 @@ it('closes as a duplicate of a number', async () => {
   expect(close).toHaveBeenCalledWith('api', 88, { kind: 'issue', reason: 'DUPLICATE', duplicateOf: 71 })
 })
 it('reopens a closed issue', async () => {
-  const reopen = vi.spyOn(api, 'reopen').mockResolvedValue(makeIssueDetail())
+  const reopen = vi.spyOn(api, 'reopen').mockResolvedValue(makeReply(makeIssueDetail()))
   modal({ state: 'CLOSED' })
   expect(button('Close issue')).toBeUndefined()
   button('Reopen')!.click()

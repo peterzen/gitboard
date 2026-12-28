@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, provide, ref } from 'vue'
 import { needsAttention } from '../shared/rules.ts'
 import ConnectionChip from './components/ConnectionChip.vue'
 import FeedList from './components/FeedList.vue'
@@ -9,8 +9,10 @@ import RepoPicker from './components/RepoPicker.vue'
 import ViewAllModal from './components/ViewAllModal.vue'
 import { useBoard } from './useBoard.ts'
 import { useModalRoute } from './useModalRoute.ts'
+import { unreadKey } from './unread.ts'
 
-const { org, repos, feed, health, loaded } = useBoard()
+const { org, repos, feed, unread, health, loaded } = useBoard()
+provide(unreadKey, unread)
 const { route, close } = useModalRoute()
 
 const attention = ref(false)

@@ -1,5 +1,6 @@
 import { type Ref, ref, shallowRef } from 'vue'
 import { type FeedEvent, type Health, type RepoState, ServerMessage } from '../shared/schema.ts'
+import type { UnreadByRepo } from './unread.ts'
 
 const FEED_LIMIT = 500
 /** The server sends something at least every 15 s. */
@@ -11,6 +12,7 @@ export interface BoardConnection {
   org: Ref<string>
   repos: Ref<RepoState[]>
   feed: Ref<FeedEvent[]>
+  unread: Ref<UnreadByRepo>
   health: Ref<Health>
   /** False until the first snapshot arrives. */
   loaded: Ref<boolean>
@@ -21,6 +23,7 @@ export function connectBoard(openSource: (url: string) => EventSource): BoardCon
   const org = ref('')
   const repos = shallowRef<RepoState[]>([])
   const feed = shallowRef<FeedEvent[]>([])
+  const unread = shallowRef<UnreadByRepo>({})
   const health = shallowRef<Health>({ state: 'connecting', reason: null, lastContactAt: null, quota: null })
   const loaded = ref(false)
 
@@ -60,6 +63,7 @@ export function connectBoard(openSource: (url: string) => EventSource): BoardCon
       org.value = m.snapshot.org
       repos.value = m.snapshot.repos
       feed.value = m.snapshot.feed
+      unread.value = m.snapshot.unread
       health.value = m.snapshot.health
       loaded.value = true
     } else if (m.type === 'repo') {
@@ -71,6 +75,8 @@ export function connectBoard(openSource: (url: string) => EventSource): BoardCon
       feed.value = [...m.events, ...feed.value]
         .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
         .slice(0, FEED_LIMIT)
+    } else if (m.type === 'unread') {
+      unread.value = { ...unread.value, [m.repo]: m.items }
     } else {
       health.value = m.health
     }
@@ -81,6 +87,7 @@ export function connectBoard(openSource: (url: string) => EventSource): BoardCon
     org,
     repos,
     feed,
+    unread,
     health,
     loaded,
     disconnect() {

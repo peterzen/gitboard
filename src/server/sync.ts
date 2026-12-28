@@ -1,6 +1,7 @@
 import type { Board } from './board.ts'
 import { type GitHub, GitHubError } from './github.ts'
 import { fetchItem, fetchRepo, listOrgRepos } from './queries.ts'
+import type { Tracker } from './tracker.ts'
 
 const HOUR = 3_600_000
 /** Refreshes look back a little, in case GitHub was slow to list a change. */
@@ -8,6 +9,7 @@ const OVERLAP_MS = 5 * 60_000
 const WEBHOOK_GRACE_MS = 15_000
 const CLOCK_TOLERANCE_MS = 5_000
 const PARALLEL_REPOS = 4
+const PARALLEL_ITEMS = 4
 
 /** Keeps the board in step with GitHub. Webhooks say what to look at; a slow refresh catches the rest. */
 export interface Sync {
@@ -35,11 +37,12 @@ type Loaded = { result: 'ok' | 'failed' | 'unreachable' } | { result: 'stop'; me
 export function createSync(deps: {
   gh: GitHub
   board: Board
+  tracker: Tracker
   org: string
   now?: () => number
   minIntervalMs?: number
 }): Sync {
-  const { gh, board, org, now = Date.now, minIntervalMs = 60_000 } = deps
+  const { gh, board, tracker, org, now = Date.now, minIntervalMs = 60_000 } = deps
   const feedStart = now() - 24 * HOUR
 
   let selected = new Set<string>()
@@ -128,11 +131,14 @@ export function createSync(deps: {
     const previous = refreshedAt.get(repo)
     const since = previous === undefined ? startedAt - 24 * HOUR : previous - OVERLAP_MS
     const synced = new Set<number>()
+    let missing: number[]
     syncedDuring.set(repo, synced)
     try {
       const loaded = await fetchRepo(gh, org, repo, new Date(since))
       if (!selected.has(repo)) return { result: 'ok' }
       board.setRepo(repo, loaded.prs, loaded.issues)
+      const seen = [...loaded.prs, ...loaded.issues].map(item => ({ item, comments: loaded.comments.get(item.number) ?? [] }))
+      missing = tracker.observeRepo(repo, startedAt, seen, synced)
       const added = board.addEvents(loaded.events)
       refreshedAt.set(repo, startedAt)
       publishHealth(true)
@@ -148,6 +154,11 @@ export function createSync(deps: {
     }
     // Those items are newer than what this refresh just wrote.
     await Promise.all([...synced].map(n => sync.syncItem(repo, n)))
+    // Those left the open list unannounced. After a long pause there can be many.
+    const next = async () => {
+      for (let n = missing.shift(); n !== undefined; n = missing.shift()) await sync.syncItem(repo, n)
+    }
+    await Promise.all(Array.from({ length: PARALLEL_ITEMS }, next))
     return { result: 'ok' }
   }
 
@@ -246,9 +257,11 @@ export function createSync(deps: {
           if (!selected.has(repo)) return
           if (found) {
             board.upsertItem(found.item)
+            tracker.observeItem(found, 'board')
             board.addEvents(found.events.filter(e => Date.parse(e.at) >= feedStart))
           } else {
             board.removeItem(repo, number)
+            tracker.forget(repo, number)
           }
           syncedDuring.get(repo)?.add(number)
           itemFailure = null

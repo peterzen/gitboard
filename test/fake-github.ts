@@ -67,6 +67,14 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
     }
   }
 
+  /** Adds what every real node has, but tests may leave out. */
+  function complete(item: Raw): Raw {
+    const own = (n: Raw) => ({ viewerDidAuthor: n.author?.login === 'me', ...n })
+    const all = (list: Raw | undefined, prefix: string) =>
+      list && { nodes: list.nodes.map((n: Raw, i: number) => ({ id: `${prefix}_${item.id}_${i}`, ...own(n) })) }
+    return { ...own(item), comments: all(item.comments, 'C'), reviews: all(item.reviews, 'R') }
+  }
+
   function answer(operation: string, v: Raw): Raw | null {
     if (operation === 'OrgRepos') {
       const list = [...repos].map(([name, r]) => ({ name, isArchived: r.isArchived }))
@@ -74,7 +82,8 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
     }
     const repo = repos.get(v.repo)
     if (v.repo !== undefined && !repo) return null
-    const items = [...(repo?.items.values() ?? [])]
+    const items = [...(repo?.items.values() ?? [])].map(complete)
+    const item = repo?.items.has(v.number) ? complete(repo.items.get(v.number)!) : null
     const recent = [...items].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
     const isPr = (i: Raw) => i.__typename === 'PullRequest'
     switch (operation) {
@@ -98,13 +107,11 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
         return { repository: { list: { totalCount: closed.length, ...paged(closed, 50, v.after) } } }
       }
       case 'Item':
-        return repo!.items.has(v.number) ? { repository: { issueOrPullRequest: repo!.items.get(v.number) } } : null
+        return item && { repository: { issueOrPullRequest: item } }
       case 'PrDetail':
-        return repo!.items.has(v.number)
-          ? { repository: { ...repo!.settings, pullRequest: repo!.items.get(v.number) } }
-          : null
+        return item && { repository: { ...repo!.settings, pullRequest: item } }
       case 'IssueDetail':
-        return repo!.items.has(v.number) ? { repository: { issue: repo!.items.get(v.number) } } : null
+        return item && { repository: { issue: item } }
       case 'PickerLabels':
         return { repository: { list: paged(repo!.labels, 100, v.after) } }
       case 'PickerUsers':

@@ -5,10 +5,10 @@ import {
   type CloseBody,
   ClosedPage,
   type CommentBody,
-  Detail,
   type DraftBody,
   type EditBody,
   type ItemKind,
+  ItemReply,
   type MergeBody,
   Pickers,
   type ReopenBody,
@@ -63,7 +63,7 @@ function parseJson(text: string): unknown {
 
 const item = (repo: string, number: number) => `/items/${encodeURIComponent(repo)}/${number}`
 const act = (repo: string, number: number, action: string, body: unknown) =>
-  request(Detail, 'POST', `${item(repo, number)}/${action}`, body)
+  request(ItemReply, 'POST', `${item(repo, number)}/${action}`, body)
 
 export const api = {
   repos: () => request(RepoLists, 'GET', '/repos'),
@@ -71,7 +71,11 @@ export const api = {
     await request(z.undefined(), 'PUT', '/repos', { selected })
   },
   detail: (repo: string, number: number, kind: ItemKind) =>
-    request(Detail, 'GET', `${item(repo, number)}?kind=${kind}`),
+    request(ItemReply, 'GET', `${item(repo, number)}?kind=${kind}`),
+  /** `activityId` is the latest activity the user was shown. */
+  viewed: async (repo: string, number: number, activityId: number): Promise<void> => {
+    await request(z.undefined(), 'POST', `${item(repo, number)}/viewed`, { activityId })
+  },
   closed: (repo: string, kind: ItemKind, after: string | null) => {
     const query = new URLSearchParams({ kind, ...(after !== null && { after }) })
     return request(ClosedPage, 'GET', `/closed/${encodeURIComponent(repo)}?${query}`)

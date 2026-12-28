@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
-import type { FeedEvent, Health, Issue, Pr, RepoState, ServerMessage, Snapshot } from '../shared/schema.ts'
+import type { FeedEvent, Health, Issue, Pr, RepoState, ServerMessage, Snapshot, Unread } from '../shared/schema.ts'
 
 const FEED_LIMIT = 500
 
@@ -18,6 +18,8 @@ export interface Board {
   removeItem(repo: string, number: number): void
   /** Returns the events that were new and fit in the feed. */
   addEvents(events: FeedEvent[]): FeedEvent[]
+  /** Replaces all of the repo's flags. */
+  setUnread(repo: string, items: Unread[]): void
   findPrByHead(repo: string, sha: string): number | null
   setHealth(patch: Partial<Health>): void
   subscribe(fn: (m: ServerMessage) => void): () => void
@@ -29,13 +31,20 @@ const newestFirst = <T extends { updatedAt: string }>(items: T[]) =>
 export function createBoard(org: string): Board {
   const repos = new Map<string, RepoState>()
   const subscribers = new Set<(m: ServerMessage) => void>()
+  const unread = new Map<string, Unread[]>()
   let feed: FeedEvent[] = []
   let health: Health = { state: 'connecting', reason: null, lastContactAt: null, quota: null }
 
   const publish = (m: ServerMessage) => {
     for (const fn of subscribers) fn(m)
   }
-  const snapshot = (): Snapshot => ({ org, repos: [...repos.values()], feed, health })
+  const snapshot = (): Snapshot => ({
+    org,
+    repos: [...repos.values()],
+    feed,
+    unread: Object.fromEntries(unread),
+    health,
+  })
 
   function put(repo: RepoState) {
     if (isDeepStrictEqual(repos.get(repo.name), repo)) return
@@ -71,6 +80,7 @@ export function createBoard(org: string): Board {
 
     removeRepo(name) {
       if (!repos.delete(name)) return
+      unread.delete(name)
       feed = feed.filter(e => e.repo !== name)
       publish({ type: 'snapshot', snapshot: snapshot() })
     },
@@ -92,6 +102,12 @@ export function createBoard(org: string): Board {
       const added = unseen.filter(e => kept.has(e.id))
       if (added.length) publish({ type: 'feed', events: added })
       return added
+    },
+
+    setUnread(name, items) {
+      if (!repos.has(name) || isDeepStrictEqual(unread.get(name) ?? [], items)) return
+      unread.set(name, items)
+      publish({ type: 'unread', repo: name, items })
     },
 
     findPrByHead: (name, sha) => repos.get(name)?.prs.find(p => p.headOid === sha)?.number ?? null,

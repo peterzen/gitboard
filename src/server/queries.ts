@@ -14,6 +14,7 @@ import {
   User,
 } from '../shared/schema.ts'
 import { type GitHub, GitHubError } from './github.ts'
+import type { CommentRef } from './tracker.ts'
 
 // ---- Response shapes ----
 
@@ -51,6 +52,7 @@ const itemFields = {
   number: z.number(),
   title: z.string(),
   author: Actor,
+  viewerDidAuthor: z.boolean(),
   createdAt: z.string(),
   updatedAt: z.string(),
   labels: nodes(Label).nullable(),
@@ -69,6 +71,12 @@ const PrNode = z.object({
   statusCheckRollup: z.object({ state: Pr.shape.checks.unwrap() }).nullable(),
 })
 const IssueNode = z.object({ __typename: z.literal('Issue'), ...itemFields, state: Issue.shape.state })
+
+const authored = { id: z.string(), author: Actor, viewerDidAuthor: z.boolean() }
+const CommentRefNode = z.object({ ...authored, createdAt: z.string() })
+const ReviewNode = z.object({ ...authored, submittedAt: z.string().nullable(), body: z.string(), state: z.string() })
+const PrTalk = { comments: nodes(CommentRefNode), reviews: nodes(ReviewNode) }
+const IssueTalk = { comments: nodes(CommentRefNode) }
 
 type EventSource = z.infer<typeof PrEvents> | z.infer<typeof IssueEvents>
 
@@ -99,7 +107,7 @@ fragment IssueEvents on Issue {
 
 const PR_FIELDS = `
 fragment PrFields on PullRequest {
-  __typename number title createdAt updatedAt author { login }
+  __typename number title createdAt updatedAt author { login } viewerDidAuthor
   state isDraft headRefOid mergeable mergeStateStatus reviewDecision
   statusCheckRollup { state }
   labels(first: 20) { nodes { id name color } }
@@ -108,12 +116,25 @@ fragment PrFields on PullRequest {
 
 const ISSUE_FIELDS = `
 fragment IssueFields on Issue {
-  __typename number title createdAt updatedAt author { login } state
+  __typename number title createdAt updatedAt author { login } viewerDidAuthor state
   labels(first: 20) { nodes { id name color } }
   assignees(first: 10) { nodes { id login } }
 }`
 
 const ITEM_FRAGMENTS = PR_FIELDS + ISSUE_FIELDS
+
+const COMMENT_FIELDS = 'id author { login } viewerDidAuthor createdAt'
+const REVIEW_FIELDS = 'id author { login } viewerDidAuthor submittedAt body state'
+
+/** Enough to notice new comments between two refreshes. */
+const TALK_FRAGMENTS = `
+fragment PrTalk on PullRequest {
+  comments(last: 20) { nodes { ${COMMENT_FIELDS} } }
+  reviews(last: 20) { nodes { ${REVIEW_FIELDS} } }
+}
+fragment IssueTalk on Issue {
+  comments(last: 20) { nodes { ${COMMENT_FIELDS} } }
+}`
 
 const PAGE_INFO = 'pageInfo { hasNextPage endCursor }'
 
@@ -130,6 +151,7 @@ function toPr(repo: string, n: z.infer<typeof PrNode>): Pr {
     updatedAt: n.updatedAt,
     labels: n.labels ?? [],
     assignees: n.assignees,
+    own: n.viewerDidAuthor,
     state: n.state,
     isDraft: n.isDraft,
     headOid: n.headRefOid,
@@ -151,6 +173,7 @@ function toIssue(repo: string, n: z.infer<typeof IssueNode>): Issue {
     updatedAt: n.updatedAt,
     labels: n.labels ?? [],
     assignees: n.assignees,
+    own: n.viewerDidAuthor,
     state: n.state,
   }
 }
@@ -183,6 +206,33 @@ function toEvents(repo: string, n: EventSource): FeedEvent[] {
 
 const byTime = (a: { at: string }, b: { at: string }) => Date.parse(a.at) - Date.parse(b.at)
 
+const toCommentRef = (c: z.infer<typeof CommentRefNode>): CommentRef => ({
+  id: c.id,
+  author: login(c.author),
+  at: c.createdAt,
+  reviewState: null,
+  own: c.viewerDidAuthor,
+})
+
+/** Leaves out reviews that are pending or say nothing by themselves. */
+const toReviews = (reviews: z.infer<typeof ReviewNode>[]): Comment[] =>
+  reviews
+    .filter(v => v.submittedAt !== null && (v.body !== '' || v.state !== 'COMMENTED'))
+    .map(v => ({
+      id: v.id,
+      author: login(v.author),
+      at: v.submittedAt!,
+      body: v.body,
+      reviewState: v.state,
+      own: v.viewerDidAuthor,
+    }))
+
+const toTalk = (n: {
+  comments: z.infer<typeof CommentRefNode>[]
+  reviews?: z.infer<typeof ReviewNode>[]
+}): CommentRef[] =>
+  [...n.comments.map(toCommentRef), ...toReviews(n.reviews ?? []).map(({ body: _, ...ref }) => ref)].sort(byTime)
+
 // ---- Repos ----
 
 export async function listOrgRepos(gh: GitHub, org: string): Promise<string[]> {
@@ -212,8 +262,8 @@ export async function listOrgRepos(gh: GitHub, org: string): Promise<string[]> {
 
 const RepoBoard = z.object({
   repository: z.object({
-    openPrs: page(PrNode).optional(),
-    openIssues: page(IssueNode).optional(),
+    openPrs: page(PrNode.extend(PrTalk)).optional(),
+    openIssues: page(IssueNode.extend(IssueTalk)).optional(),
     recentPrs: page(PrEvents).optional(),
     recentIssues: page(IssueEvents).optional(),
   }),
@@ -228,9 +278,9 @@ const REPO_BOARD = `query RepoBoard(
   rateLimit { cost }
   repository(owner: $org, name: $repo, followRenames: false) {
     openPrs: pullRequests(first: 25, after: $openPrsAfter, states: OPEN, orderBy: { field: CREATED_AT, direction: DESC })
-      @include(if: $wantOpenPrs) { nodes { ...PrFields } ${PAGE_INFO} }
+      @include(if: $wantOpenPrs) { nodes { ...PrFields ...PrTalk } ${PAGE_INFO} }
     openIssues: issues(first: 25, after: $openIssuesAfter, states: OPEN, orderBy: { field: CREATED_AT, direction: DESC })
-      @include(if: $wantOpenIssues) { nodes { ...IssueFields } ${PAGE_INFO} }
+      @include(if: $wantOpenIssues) { nodes { ...IssueFields ...IssueTalk } ${PAGE_INFO} }
     recentPrs: pullRequests(first: 20, after: $recentPrsAfter, orderBy: { field: UPDATED_AT, direction: DESC })
       @include(if: $wantRecentPrs) { nodes { ...PrEvents } ${PAGE_INFO} }
     recentIssues: issues(first: 20, after: $recentIssuesAfter, filterBy: { since: $since }, orderBy: { field: UPDATED_AT, direction: DESC })
@@ -238,6 +288,7 @@ const REPO_BOARD = `query RepoBoard(
   }
 }
 ${ITEM_FRAGMENTS}
+${TALK_FRAGMENTS}
 ${EVENT_FRAGMENTS}`
 
 export async function fetchRepo(
@@ -245,11 +296,12 @@ export async function fetchRepo(
   org: string,
   repo: string,
   since: Date,
-): Promise<{ prs: Pr[]; issues: Issue[]; events: FeedEvent[] }> {
+): Promise<{ prs: Pr[]; issues: Issue[]; events: FeedEvent[]; comments: Map<number, CommentRef[]> }> {
   // Keyed by number: an item can move between pages while we read them.
   const prs = new Map<number, Pr>()
   const issues = new Map<number, Issue>()
   const events = new Map<string, FeedEvent>()
+  const comments = new Map<number, CommentRef[]>()
   const cursors = {
     openPrs: null as string | null,
     openIssues: null as string | null,
@@ -274,6 +326,7 @@ export async function fetchRepo(
     })
     for (const n of r.openPrs?.nodes ?? []) if (n) prs.set(n.number, toPr(repo, n))
     for (const n of r.openIssues?.nodes ?? []) if (n) issues.set(n.number, toIssue(repo, n))
+    for (const n of [...(r.openPrs?.nodes ?? []), ...(r.openIssues?.nodes ?? [])]) if (n) comments.set(n.number, toTalk(n))
 
     let passedSince = false
     for (const n of [...(r.recentPrs?.nodes ?? []), ...(r.recentIssues?.nodes ?? [])]) {
@@ -288,7 +341,12 @@ export async function fetchRepo(
       cursors[key] = info?.endCursor ?? null
     }
   }
-  return { prs: [...prs.values()], issues: [...issues.values()], events: [...events.values()].sort(byTime) }
+  return {
+    prs: [...prs.values()],
+    issues: [...issues.values()],
+    events: [...events.values()].sort(byTime),
+    comments,
+  }
 }
 
 /** The number GitHub's upload service knows the repo by. */
@@ -349,8 +407,8 @@ export async function fetchClosed(
 const Item = z.object({
   repository: z.object({
     issueOrPullRequest: z.discriminatedUnion('__typename', [
-      PrNode.extend({ timelineItems: PrEvents.shape.timelineItems }),
-      IssueNode.extend({ timelineItems: IssueEvents.shape.timelineItems }),
+      PrNode.extend({ ...PrTalk, timelineItems: PrEvents.shape.timelineItems }),
+      IssueNode.extend({ ...IssueTalk, timelineItems: IssueEvents.shape.timelineItems }),
     ]).nullable(),
   }),
 })
@@ -360,19 +418,20 @@ export async function fetchItem(
   org: string,
   repo: string,
   number: number,
-): Promise<{ item: Pr | Issue; events: FeedEvent[] } | null> {
+): Promise<{ item: Pr | Issue; events: FeedEvent[]; comments: CommentRef[] } | null> {
   try {
     const data = await gh.query(
       Item,
       `query Item($org: String!, $repo: String!, $number: Int!) {
         repository(owner: $org, name: $repo, followRenames: false) {
           issueOrPullRequest(number: $number) {
-            ... on PullRequest { ...PrFields ...PrEvents }
-            ... on Issue { ...IssueFields ...IssueEvents }
+            ... on PullRequest { ...PrFields ...PrTalk ...PrEvents }
+            ... on Issue { ...IssueFields ...IssueTalk ...IssueEvents }
           }
         }
       }
       ${ITEM_FRAGMENTS}
+      ${TALK_FRAGMENTS}
       ${EVENT_FRAGMENTS}`,
       { org, repo, number },
     )
@@ -381,6 +440,7 @@ export async function fetchItem(
     return {
       item: n.__typename === 'PullRequest' ? toPr(repo, n) : toIssue(repo, n),
       events: toEvents(repo, n).sort(byTime),
+      comments: toTalk(n),
     }
   } catch (e) {
     if (e instanceof GitHubError && e.kind === 'not_found') return null
@@ -390,13 +450,8 @@ export async function fetchItem(
 
 // ---- Details ----
 
-const CommentNode = z.object({ author: Actor, createdAt: z.string(), body: z.string() })
-const toComment = (c: z.infer<typeof CommentNode>): Comment => ({
-  author: login(c.author),
-  at: c.createdAt,
-  body: c.body,
-  reviewState: null,
-})
+const CommentNode = CommentRefNode.extend({ body: z.string() })
+const toComment = (c: z.infer<typeof CommentNode>): Comment => ({ ...toCommentRef(c), body: c.body })
 const Links = nodes(z.object({ number: z.number(), repository: z.object({ nameWithOwner: z.string() }) }))
 /** Links can point to other repos, where the number would mean something else. */
 const inRepo = (links: z.infer<typeof Links> | null, org: string, repo: string) =>
@@ -448,7 +503,7 @@ const PrDetailNode = PrNode.extend({
     ),
   }),
   comments: nodes(CommentNode),
-  reviews: nodes(z.object({ author: Actor, submittedAt: z.string().nullable(), body: z.string(), state: z.string() })),
+  reviews: nodes(ReviewNode),
   latestOpinionatedReviews: nodes(z.object({ author: Actor, state: z.string() })).nullable(),
   closingIssuesReferences: Links.nullable(),
   mergeQueue: z.object({ id: z.string() }).nullable(),
@@ -481,8 +536,8 @@ export async function fetchPrDetail(gh: GitHub, org: string, repo: string, numbe
             }
           }
           commits(last: 1) { totalCount nodes { commit { oid messageHeadline committedDate } } }
-          comments(last: 50) { nodes { author { login } createdAt body } }
-          reviews(last: 50) { nodes { author { login } submittedAt body state } }
+          comments(last: 50) { nodes { ${COMMENT_FIELDS} body } }
+          reviews(last: 50) { nodes { ${REVIEW_FIELDS} } }
           latestOpinionatedReviews(first: 50) { nodes { author { login } state } }
           closingIssuesReferences(first: 20) { nodes { number repository { nameWithOwner } } }
           mergeQueue { id }
@@ -494,9 +549,6 @@ export async function fetchPrDetail(gh: GitHub, org: string, repo: string, numbe
   )
   const n = r.pullRequest
   const commit = n.commits.nodes[0]?.commit
-  const reviewComments = n.reviews
-    .filter(v => v.submittedAt !== null && (v.body !== '' || v.state !== 'COMMENTED'))
-    .map((v): Comment => ({ author: login(v.author), at: v.submittedAt!, body: v.body, reviewState: v.state }))
   const mergeMethods: MergeMethod[] = []
   if (r.mergeCommitAllowed) mergeMethods.push('MERGE')
   if (r.squashMergeAllowed) mergeMethods.push('SQUASH')
@@ -521,7 +573,7 @@ export async function fetchPrDetail(gh: GitHub, org: string, repo: string, numbe
     },
     checkRuns: n.statusCheckRollup?.contexts ?? [],
     reviews: (n.latestOpinionatedReviews ?? []).map(v => ({ author: login(v.author), state: v.state })),
-    comments: [...n.comments.map(toComment), ...reviewComments].sort(byTime).slice(-50),
+    comments: [...n.comments.map(toComment), ...toReviews(n.reviews)].sort(byTime).slice(-50),
     linkedIssues: inRepo(n.closingIssuesReferences, org, repo),
     mergeMethods,
     mergeQueue: n.mergeQueue !== null,
@@ -545,7 +597,7 @@ export async function fetchIssueDetail(gh: GitHub, org: string, repo: string, nu
         issue(number: $number) {
           ...IssueFields
           id body
-          comments(last: 50) { nodes { author { login } createdAt body } }
+          comments(last: 50) { nodes { ${COMMENT_FIELDS} body } }
           closedByPullRequestsReferences(first: 20, includeClosedPrs: true) { nodes { number repository { nameWithOwner } } }
         }
       }

@@ -313,3 +313,52 @@ test.describe('with a short refresh', () => {
     await expect(chip(page)).toContainText('live')
   })
 })
+
+const row = (page: Page, number: number) => card(page).locator(`[data-item="${number}"]`)
+const closeModal = async (page: Page) => {
+  await page.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+}
+const commentAs = async (server: TestServer, number: number, login: string) => {
+  const comment = { author: { login }, createdAt: new Date().toISOString(), body: `From ${login}` }
+  server.fake.repos.get('api')!.items.get(number)!.comments.nodes.push(comment)
+  await server.webhook('issue_comment', { issue: { number } })
+}
+
+test('flags a new comment until the item is opened, also after a reload', async ({ page, server }) => {
+  await ready(page, server.url)
+  server.fake.addIssue('api', { number: 9, title: 'Watched' })
+  await server.webhook('issues', { issue: { number: 9 } })
+  const dot = row(page, 9).getByTitle(/new/i)
+  await expect(dot).toHaveAttribute('title', 'New')
+  await expect(page.getByRole('region', { name: 'Feed' }).getByTitle('New', { exact: true })).toBeVisible()
+  await dot.click() // the dot is part of the row's link
+  await expect(page.getByRole('dialog')).toContainText('Watched')
+  await expect(dot).toHaveCount(0)
+  await closeModal(page)
+
+  await commentAs(server, 9, 'sam')
+  await expect(dot).toHaveAttribute('title', '1 new comment')
+  await page.reload()
+  await expect(dot).toHaveAttribute('title', '1 new comment')
+  await dot.click()
+  await expect(page.getByRole('dialog')).toContainText('From sam')
+  await expect(dot).toHaveCount(0)
+  await page.goto(server.url)
+  await page.reload()
+  await expect(row(page, 9)).toBeVisible()
+  await expect(dot).toHaveCount(0)
+})
+
+test("doesn't flag your own comment", async ({ page, server }) => {
+  await ready(page, server.url)
+  server.fake.addIssue('api', { number: 9, title: 'Mine' })
+  await server.webhook('issues', { issue: { number: 9 } })
+  await row(page, 9).getByRole('link').click()
+  await page.getByRole('textbox', { name: 'Add a comment' }).fill('Hello')
+  await page.getByRole('button', { name: 'Comment', exact: true }).click()
+  await expect(page.getByRole('dialog').getByRole('listitem')).toContainText('Hello')
+  await closeModal(page)
+  await expect(row(page, 9)).toBeVisible()
+  await expect(row(page, 9).getByTitle(/new/i)).toHaveCount(0)
+})

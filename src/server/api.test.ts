@@ -1,4 +1,7 @@
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { mkdirSync, mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { startTestServer, type TestServer } from '../../test/server.ts'
 import { loadSelection } from './selection.ts'
 
@@ -123,4 +126,79 @@ it('closes while a page is still connected', async () => {
   const stream = await extra.stream()
   await stream.next()
   await extra.stop()
+})
+
+const loaded = async () => {
+  const stream = await s.stream()
+  await stream.until(m => (m.type === 'repo' && m.repo.loaded) || (m.type === 'snapshot' && !!m.snapshot.repos[0]?.loaded))
+  return stream
+}
+const detail = async () => (await fetch(`${s.url}/api/items/api/88?kind=issue`)).json()
+it('clears a flag when the item is viewed', async () => {
+  const stream = await loaded()
+  const comment = { author: { login: 'sam' }, createdAt: new Date().toISOString(), body: 'Hi' }
+  s.fake.repos.get('api')!.items.get(88)!.comments.nodes.push(comment)
+  await s.webhook('issue_comment', { issue: { number: 88 } })
+  await stream.until(m => m.type === 'unread' && m.items[0]?.comments === 1)
+  const { activityId } = await detail()
+  expect((await s.post('/api/items/api/88/viewed', { activityId })).status).toBe(204)
+  expect(await stream.until(m => m.type === 'unread')).toEqual({ type: 'unread', repo: 'api', items: [] })
+  stream.close()
+})
+it('refuses a bad position, or a repo that is not on the board', async () => {
+  expect((await s.post('/api/items/api/88/viewed', { activityId: -1 })).status).toBe(400)
+  expect((await s.post('/api/items/api/88/viewed', { activityId: 'x' })).status).toBe(400)
+  expect((await s.post('/api/items/web/1/viewed', { activityId: 1 })).status).toBe(404)
+})
+it("returns the position after an action, and doesn't flag the user's own comment", async () => {
+  const stream = await loaded()
+  await s.post('/api/items/api/88/viewed', { activityId: (await detail()).activityId })
+  const { activityId } = await (await s.post('/api/items/api/88/comment', { kind: 'issue', body: 'Mine' })).json()
+  expect(activityId).toBeGreaterThan(0)
+  stream.close()
+  const again = await s.stream()
+  const first = await again.next()
+  expect(first.type === 'snapshot' && (first.snapshot.unread.api ?? [])).toEqual([])
+  again.close()
+})
+const flags = async () => {
+  const stream = await s.stream()
+  const m = await stream.next()
+  stream.close()
+  return m.type === 'snapshot' ? (m.snapshot.unread.api ?? []) : null
+}
+it('keeps the flag of a comment that arrives while the item loads', async () => {
+  const stream = await loaded()
+  await s.post('/api/items/api/88/viewed', { activityId: (await detail()).activityId })
+  const held = s.fake.hold('IssueDetail')
+  const loading = detail()
+  await held.reached
+  const comment = { author: { login: 'sam' }, createdAt: new Date().toISOString(), body: 'Hi' }
+  s.fake.repos.get('api')!.items.get(88)!.comments.nodes.push(comment)
+  await s.webhook('issue_comment', { issue: { number: 88 } })
+  await stream.until(m => m.type === 'unread' && m.items[0]?.comments === 1)
+  held.release()
+  const { activityId, comments } = await loading
+  expect(comments).toEqual([])
+  await s.post('/api/items/api/88/viewed', { activityId })
+  expect(await flags()).toMatchObject([{ comments: 1 }])
+  stream.close()
+})
+it("doesn't flag the user's own action, even if nobody waits for its result", async () => {
+  const stream = await loaded()
+  s.fake.repos.get('api')!.labels = [{ id: 'L1', name: 'bug', color: 'f00' }]
+  await s.post('/api/items/api/88/viewed', { activityId: (await detail()).activityId })
+  await s.post('/api/items/api/88/labels', { kind: 'issue', add: ['L1'], remove: [] })
+  await s.post('/api/items/api/88/close', { kind: 'issue', reason: 'COMPLETED' })
+  expect(await flags()).toEqual([])
+  stream.close()
+})
+it('starts even when the database cannot be opened', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const dataDir = mkdtempSync(join(tmpdir(), 'gitboard-'))
+  mkdirSync(join(dataDir, 'gitboard.db'))
+  const other = await startTestServer({ dataDir })
+  expect((await fetch(`${other.url}/api/repos`)).status).toBe(200)
+  await other.stop()
+  warn.mockRestore()
 })

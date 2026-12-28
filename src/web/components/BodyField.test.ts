@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, expect, it, vi } from 'vitest'
-import { makeIssueDetail, makePrDetail } from '../../../test/items.ts'
+import { makeIssueDetail, makePrDetail, makeReply } from '../../../test/items.ts'
 import { mountWithVuetify, settle } from '../../../test/mount.ts'
 import type { Detail } from '../../shared/schema.ts'
 import { api } from '../api.ts'
@@ -54,7 +54,7 @@ it('keeps the draft when saving fails', async () => {
   expect(w.get<HTMLTextAreaElement>(field).element.value).toBe('New')
 })
 it("shows someone else's edit before replacing it", async () => {
-  const body = vi.spyOn(api, 'body').mockResolvedValue(makeIssueDetail())
+  const body = vi.spyOn(api, 'body').mockResolvedValue(makeReply(makeIssueDetail()))
   const w = await open(makeIssueDetail({ body: 'Old' }))
   await w.get(field).setValue('Mine')
   await w.setProps({ detail: makeIssueDetail({ body: 'Theirs' }) })

@@ -8,9 +8,11 @@ import type { Hono } from 'hono'
 import { createApi } from './api.ts'
 import { createBoard } from './board.ts'
 import { type Config, loadConfig } from './config.ts'
+import { openDatabase } from './database.ts'
 import { createGitHub } from './github.ts'
 import { loadSelection } from './selection.ts'
 import { createSync } from './sync.ts'
+import { createTracker } from './tracker.ts'
 import { createWebhookApp } from './webhook.ts'
 
 const WEB_ROOT = join(import.meta.dirname, '../../dist/web')
@@ -24,17 +26,23 @@ export interface RunningServer {
 export async function startServer(config: Config): Promise<RunningServer> {
   const gh = createGitHub(config)
   const board = createBoard(config.org)
-  const sync = createSync({ gh, board, org: config.org, minIntervalMs: config.refreshMs })
+  const db = openDatabase(config.dataDir)
+  const tracker = createTracker({ db, onChange: board.setUnread })
+  const sync = createSync({ gh, board, tracker, org: config.org, minIntervalMs: config.refreshMs })
 
-  const api = createApi({ config, gh, board, sync })
+  const api = createApi({ config, gh, board, sync, tracker })
   if (existsSync(WEB_ROOT)) api.use('/*', serveStatic({ root: WEB_ROOT }))
   const webhooks = createWebhookApp({ secret: config.webhookSecret, org: config.org, sync, board })
 
   const selected = await loadSelection(config.dataDir)
-  const dashboard = await listen(api, config.host, config.port)
+  const dashboard = await listen(api, config.host, config.port).catch(e => {
+    db.close()
+    throw e
+  })
   // The webhook port is meant to be reached from outside, so it listens on every interface.
   const receiver = await listen(webhooks, '0.0.0.0', config.webhookPort).catch(async e => {
     await close(dashboard)
+    db.close()
     throw e
   })
 
@@ -48,6 +56,8 @@ export async function startServer(config: Config): Promise<RunningServer> {
     async close() {
       sync.stop()
       await Promise.all([close(dashboard), close(receiver)])
+      // A load still under way can no longer record anything, and only logs that.
+      db.close()
     },
   }
 }

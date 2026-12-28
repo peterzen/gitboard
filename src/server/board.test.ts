@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import { makeEvent, makeIssue, makePr } from '../../test/items.ts'
+import { makeEvent, makeIssue, makePr, makeUnread } from '../../test/items.ts'
 import { type Board, createBoard } from './board.ts'
 
 const pr = makePr()
@@ -92,4 +92,18 @@ it('stops publishing after unsubscribe', () => {
   board.removeItem('api', 88)
   expect(other).not.toHaveBeenCalled()
   expect(fn).toHaveBeenCalledTimes(1)
+})
+it('publishes flags once per change, and drops them with the repo', () => {
+  const items = [makeUnread({ comments: 1 })]
+  board.setUnread('api', items)
+  board.setUnread('api', structuredClone(items))
+  board.setUnread('web', items) // not on the board
+  expect(fn.mock.calls).toEqual([[{ type: 'unread', repo: 'api', items }]])
+  expect(board.snapshot().unread).toEqual({ api: items })
+  board.removeRepo('api')
+  expect(board.snapshot().unread).toEqual({})
+})
+it("doesn't announce that a repo without flags has none", () => {
+  board.setUnread('api', [])
+  expect(fn).not.toHaveBeenCalled()
 })

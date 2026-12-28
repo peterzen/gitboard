@@ -1,15 +1,16 @@
 // @vitest-environment jsdom
 import { beforeEach, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
-import { makePrDetail } from '../../../test/items.ts'
+import { makePrDetail, makeReply } from '../../../test/items.ts'
 import { mountWithVuetify, settle } from '../../../test/mount.ts'
 import { api, ApiFailure } from '../api.ts'
 
-vi.mock('../useBoard.ts', () => ({ useBoard: () => ({ repos: ref([]) }) }))
+vi.mock('../useBoard.ts', () => ({ useBoard: () => ({ repos: ref([]), unread: ref({}) }) }))
 const { default: ItemModal } = await import('./ItemModal.vue')
 
 beforeEach(() => {
   vi.restoreAllMocks()
+  vi.spyOn(api, 'viewed').mockResolvedValue()
   document.body.innerHTML = ''
 })
 const text = () => document.body.textContent!
@@ -25,13 +26,13 @@ async function open() {
 }
 
 it('shows the title, state and a GitHub link', async () => {
-  vi.spyOn(api, 'detail').mockResolvedValue(makePrDetail())
+  vi.spyOn(api, 'detail').mockResolvedValue(makeReply(makePrDetail()))
   await open()
   expect(text()).toMatch(/api #412 · Fix auth[\s\S]*OPEN/)
   expect(document.querySelector('a[href="https://github.com/o/api/pull/412"]')).not.toBeNull()
 })
 it('sends one merge for a double click', async () => {
-  vi.spyOn(api, 'detail').mockResolvedValue(makePrDetail())
+  vi.spyOn(api, 'detail').mockResolvedValue(makeReply(makePrDetail()))
   const merge = vi.spyOn(api, 'merge').mockReturnValue(new Promise(() => {}))
   await open()
   button('Squash and merge')!.click()
@@ -43,7 +44,7 @@ it('sends one merge for a double click', async () => {
   expect(merge).toHaveBeenCalledTimes(1)
 })
 it("shows GitHub's error and leaves the item open", async () => {
-  vi.spyOn(api, 'detail').mockResolvedValue(makePrDetail())
+  vi.spyOn(api, 'detail').mockResolvedValue(makeReply(makePrDetail()))
   vi.spyOn(api, 'close').mockRejectedValue(new ApiFailure({ code: 'rejected', message: 'Not permitted' }))
   await open()
   button('Close PR')!.click()

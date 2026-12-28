@@ -8,6 +8,7 @@ it('parses a snapshot message', () => {
       org: 'o',
       repos: [],
       feed: [],
+      unread: {},
       health: { state: 'live', reason: null, lastContactAt: null, quota: null },
     },
   }

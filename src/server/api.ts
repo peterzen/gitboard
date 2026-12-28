@@ -18,6 +18,7 @@ import {
   type ServerMessage,
   UpdateBranchBody,
   UPLOAD_TYPES,
+  ViewedBody,
 } from '../shared/schema.ts'
 import { ActionError, createActions } from './actions.ts'
 import { fetchAttachment, uploadImage } from './attachments.ts'
@@ -27,15 +28,16 @@ import { type GitHub, GitHubError } from './github.ts'
 import { fetchClosed, fetchPickers, fetchRepoId, listOrgRepos } from './queries.ts'
 import { saveSelection } from './selection.ts'
 import type { Sync } from './sync.ts'
+import type { Tracker } from './tracker.ts'
 
 const HEARTBEAT_MS = 15_000
 const STATUS = { head_moved: 409, body_changed: 409, blocked: 409, rejected: 422, not_found: 404, unavailable: 502 } as const
 
 const notFound = (message = 'Not found') => new ActionError({ code: 'not_found', message })
 
-export function createApi(deps: { config: Config; gh: GitHub; board: Board; sync: Sync }): Hono {
-  const { config, gh, board, sync } = deps
-  const actions = createActions({ gh, org: config.org, sync })
+export function createApi(deps: { config: Config; gh: GitHub; board: Board; sync: Sync; tracker: Tracker }): Hono {
+  const { config, gh, board, sync, tracker } = deps
+  const actions = createActions({ gh, org: config.org, sync, tracker })
   const app = new Hono()
 
   app.use(
@@ -119,6 +121,10 @@ export function createApi(deps: { config: Config; gh: GitHub; board: Board; sync
     ),
   )
 
+  app.post('/api/items/:repo/:number/viewed', async c => {
+    tracker.markViewed(...itemOf(c), ViewedBody.parse(await json(c)).activityId)
+    return c.body(null, 204)
+  })
   app.get('/api/items/:repo/:number', async c =>
     c.json(await actions.detail(...itemOf(c), ItemKind.parse(c.req.query('kind')))),
   )

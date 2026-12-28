@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { makeEvent, makeIssue } from '../../test/items.ts'
+import { makeEvent, makeIssue, makeUnread } from '../../test/items.ts'
 import type { Health, RepoState, ServerMessage, Snapshot } from '../shared/schema.ts'
 import { type BoardConnection, connectBoard } from './useBoard.ts'
 
@@ -24,7 +24,7 @@ const live: Health = { state: 'live', reason: null, lastContactAt: null, quota: 
 const api: RepoState = { name: 'api', prs: [], issues: [], error: null, loaded: true }
 const snapshot = (o: Partial<Snapshot> = {}): ServerMessage => ({
   type: 'snapshot',
-  snapshot: { org: 'o', repos: [api], feed: [], health: live, ...o },
+  snapshot: { org: 'o', repos: [api], feed: [], unread: {}, health: live, ...o },
 })
 
 beforeEach(() => {
@@ -50,6 +50,13 @@ it('applies snapshot, repo and feed messages', () => {
     ['web', 0],
   ])
   expect(board.feed.value.map(e => e.number)).toEqual([9, 1])
+})
+it("replaces one repo's flags", () => {
+  const flags = [makeUnread({ comments: 1 })]
+  sources[0]!.send(snapshot({ unread: { api: flags, web: flags } }))
+  expect(board.unread.value).toEqual({ api: flags, web: flags })
+  sources[0]!.send({ type: 'unread', repo: 'api', items: [] })
+  expect(board.unread.value).toEqual({ api: [], web: flags })
 })
 it('orders late events by time and caps the feed at 500', () => {
   const old = Array.from({ length: 500 }, (_, i) => makeEvent({ number: i, at: new Date(1e12 + i * 1000).toISOString() }))

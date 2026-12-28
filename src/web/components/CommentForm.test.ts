@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, expect, it, vi } from 'vitest'
-import { makePrDetail } from '../../../test/items.ts'
+import { makePrDetail, makeReply } from '../../../test/items.ts'
 import { mountWithVuetify, settle } from '../../../test/mount.ts'
 import type { Detail } from '../../shared/schema.ts'
 import { api, ApiFailure } from '../api.ts'
@@ -26,7 +26,7 @@ async function paste(w: ReturnType<typeof form>, file: File) {
 const png = (size = 3) => new File([new Uint8Array(size)], 'image.png', { type: 'image/png' })
 
 it('sends a comment and clears the draft', async () => {
-  const comment = vi.spyOn(api, 'comment').mockResolvedValue(makePrDetail())
+  const comment = vi.spyOn(api, 'comment').mockResolvedValue(makeReply(makePrDetail()))
   const w = form()
   expect(w.get('button').attributes('disabled')).toBeDefined()
   await w.get('textarea').setValue('Looks good')

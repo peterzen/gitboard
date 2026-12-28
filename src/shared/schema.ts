@@ -33,6 +33,8 @@ const itemFields = {
   createdAt: z.string(),
   labels: z.array(Label),
   assignees: z.array(User),
+  /** The user opened it. */
+  own: z.boolean(),
 }
 
 export const Pr = z.object({
@@ -56,10 +58,12 @@ export const Issue = z.object({
 export type Issue = z.infer<typeof Issue>
 
 export const Comment = z.object({
+  id: z.string(),
   author: z.string(),
   at: z.string(),
   body: z.string(),
   reviewState: z.string().nullable(),
+  own: z.boolean(),
 })
 export type Comment = z.infer<typeof Comment>
 
@@ -113,6 +117,19 @@ export const FeedEvent = z.object({
 })
 export type FeedEvent = z.infer<typeof FeedEvent>
 
+/** What happened to an item since the user last viewed it. */
+export const Unread = z.object({
+  number: z.number().int(),
+  /** The latest activity it covers. */
+  activityId: z.number().int(),
+  created: z.boolean(),
+  comments: z.number().int(),
+  reviews: z.number().int(),
+  status: z.object({ from: z.string(), to: z.string() }).nullable(),
+  labels: z.boolean(),
+})
+export type Unread = z.infer<typeof Unread>
+
 /** Holds open items only. */
 export const RepoState = z.object({
   name: z.string(),
@@ -137,6 +154,8 @@ export const Snapshot = z.object({
   org: z.string(),
   repos: z.array(RepoState),
   feed: z.array(FeedEvent),
+  /** By repo. */
+  unread: z.record(z.string(), z.array(Unread)),
   health: Health,
 })
 export type Snapshot = z.infer<typeof Snapshot>
@@ -145,6 +164,8 @@ export const ServerMessage = z.discriminatedUnion('type', [
   z.object({ type: z.literal('snapshot'), snapshot: Snapshot }),
   z.object({ type: z.literal('repo'), repo: RepoState }),
   z.object({ type: z.literal('feed'), events: z.array(FeedEvent) }),
+  /** Replaces all of the repo's flags. */
+  z.object({ type: z.literal('unread'), repo: z.string(), items: z.array(Unread) }),
   z.object({ type: z.literal('health'), health: Health }),
 ])
 export type ServerMessage = z.infer<typeof ServerMessage>
@@ -217,6 +238,14 @@ export type UpdateBranchBody = z.infer<typeof UpdateBranchBody>
 
 export const DraftBody = z.object({ draft: z.boolean() })
 export type DraftBody = z.infer<typeof DraftBody>
+
+/** The latest activity the user was shown. */
+export const ViewedBody = z.object({ activityId: z.number().int().nonnegative() })
+export type ViewedBody = z.infer<typeof ViewedBody>
+
+/** `activityId` is the latest activity the detail includes. */
+export const ItemReply = z.intersection(Detail, z.object({ activityId: z.number().int() }))
+export type ItemReply = z.infer<typeof ItemReply>
 
 export const ApiError = z.object({
   code: z.enum(['head_moved', 'body_changed', 'blocked', 'rejected', 'not_found', 'unavailable']),

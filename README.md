@@ -29,7 +29,7 @@ cp .env.example .env
 | `WEBHOOK_PORT` | Port that receives webhooks | `4001` |
 | `ALLOWED_HOSTS` | Other names or addresses you open the dashboard by, separated by commas, such as `board.lan,10.0.0.5`. Without this, opening it by another name is refused | none |
 | `REFRESH_SECONDS` | Time between backup refreshes, at least 10 | `60` |
-| `DATA_DIR` | Folder for the saved repo selection | `data` |
+| `DATA_DIR` | Folder for the saved repo selection and the activity database | `data` |
 | `GITHUB_API_URL` | GitHub's API address | `https://api.github.com` |
 
 ### 3. Webhook address
@@ -75,7 +75,7 @@ docker compose up -d --build
 - The dashboard is published at `HOST` and `PORT` from `.env`. To reach it from other machines, set `HOST` to this machine's internal address rather than `0.0.0.0`.
 - The webhook port is published at 4001 on all of this machine's addresses, for use with your own reverse proxy. It accepts only signed deliveries. The tunnel doesn't need it, so if you use only the tunnel, you can remove the `4001:4001` line from `compose.yaml`.
 - Never point the tunnel at port 4000: that is the dashboard, which has no login.
-- `WEBHOOK_PORT` and `DATA_DIR` are fixed inside the container. The repo selection is kept in a Docker volume.
+- `WEBHOOK_PORT` and `DATA_DIR` are fixed inside the container. The repo selection and the activity database are kept in a Docker volume.
 
 ## How it stays current
 
@@ -88,6 +88,17 @@ docker compose up -d --build
 | live | Connected, with no sign of missed webhooks |
 | webhooks quiet | A refresh found something no webhook announced. Check the app's recent deliveries on GitHub |
 | disconnected | GitHub or the gitboard server can't be reached. Hover for the reason |
+
+## New activity
+
+A dot marks items that are new or changed since you last opened them. Hover over it to see what happened, such as "2 new comments, failing → ready". Opening the item clears it.
+
+- **What counts:** new items, comments and reviews, and changes to the status or labels. Your own comments don't count, nor do changes that were undone.
+- **Existing items start unmarked,** both on first use and when you add a repo. Changes made while gitboard was off are marked when it starts again.
+- **Checks in progress** don't count until they finish.
+- **Not covered:** comments on lines of code, which gitboard doesn't show. Changes you make on GitHub itself, such as closing an item or setting labels, are marked like anyone else's.
+
+Views are shared by everyone who uses the dashboard, since there is no login. They are stored in `gitboard.db` in `DATA_DIR`. Deleting that file while gitboard is stopped starts over.
 
 ## Develop
 

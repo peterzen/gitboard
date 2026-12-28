@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, expect, it, vi } from 'vitest'
-import { makePrDetail } from '../../../test/items.ts'
+import { makePrDetail, makeReply } from '../../../test/items.ts'
 import { mountWithVuetify, settle } from '../../../test/mount.ts'
 import type { Detail, PrDetail } from '../../shared/schema.ts'
 import { api, ApiFailure } from '../api.ts'
@@ -38,7 +38,7 @@ it('shows branches, checks, reviews, conflicts and the linked issue', () => {
     checkRuns: [failed, { name: 'lint', state: 'ok', url: null, required: false }],
     reviews: [{ author: 'sam', state: 'APPROVED' }],
     linkedIssues: [88],
-    comments: [{ author: 'sam', at: '2026-12-28T09:30:00Z', body: '', reviewState: 'APPROVED' }],
+    comments: [{ id: 'C_1', author: 'sam', at: '2026-12-28T09:30:00Z', body: '', reviewState: 'APPROVED', own: false }],
   })
   expect(text()).toMatch(/fix-auth → main/)
   expect(text()).toMatch(/1 failed, 1 ok/)
@@ -58,7 +58,7 @@ it('disables merge and says why', () => {
   expect(text()).toContain('A required check failed')
 })
 it('updates an outdated branch, by merge unless rebase is picked', async () => {
-  const update = vi.spyOn(api, 'updateBranch').mockResolvedValue(makePrDetail())
+  const update = vi.spyOn(api, 'updateBranch').mockResolvedValue(makeReply(makePrDetail()))
   modal({ mergeState: 'BEHIND' })
   expect(text()).toContain('Branch is out of date with the base branch')
   await click('Update branch')
@@ -87,8 +87,8 @@ it.each([
   [true, 'Ready for review', 'close', 'Close PR'],
   [false, 'Close PR', 'draft', 'Convert to draft'],
 ])('with draft %s, offers %s first and %s in the menu', async (isDraft, first, choice, second) => {
-  const draft = vi.spyOn(api, 'draft').mockResolvedValue(makePrDetail())
-  const close = vi.spyOn(api, 'close').mockResolvedValue(makePrDetail())
+  const draft = vi.spyOn(api, 'draft').mockResolvedValue(makeReply(makePrDetail()))
+  const close = vi.spyOn(api, 'close').mockResolvedValue(makeReply(makePrDetail()))
   const w = modal({ isDraft })
   document.querySelector<HTMLElement>('[aria-label="Choose status change"]')!.click()
   await settle()
@@ -105,7 +105,7 @@ it.each([
   expect(button(first === 'Close PR' ? 'Convert to draft' : first)).toBeUndefined()
 })
 it('marks a draft ready for review', async () => {
-  const draft = vi.spyOn(api, 'draft').mockResolvedValue(makePrDetail())
+  const draft = vi.spyOn(api, 'draft').mockResolvedValue(makeReply(makePrDetail()))
   modal({ isDraft: true })
   await click('Ready for review')
   expect(draft).toHaveBeenCalledExactlyOnceWith('api', 412, { draft: false })
@@ -129,7 +129,7 @@ it('shows no method menu when there is only one', () => {
   expect(document.querySelector('[aria-label="Choose merge method"]')).toBeNull()
 })
 it('confirms, then merges the commit shown', async () => {
-  const merge = vi.spyOn(api, 'merge').mockResolvedValue(makePrDetail({ state: 'MERGED' }))
+  const merge = vi.spyOn(api, 'merge').mockResolvedValue(makeReply(makePrDetail({ state: 'MERGED' })))
   modal({ commitCount: 3 })
   await click('Squash and merge')
   expect(merge).not.toHaveBeenCalled()
@@ -161,7 +161,7 @@ it('stops when commits arrive, until refreshed', async () => {
   expect(text()).not.toContain('new commits')
 })
 it('stops when commits arrived before the dialog was opened', async () => {
-  const merge = vi.spyOn(api, 'merge').mockResolvedValue(makePrDetail({ state: 'MERGED' }))
+  const merge = vi.spyOn(api, 'merge').mockResolvedValue(makeReply(makePrDetail({ state: 'MERGED' })))
   const w = modal()
   await w.setProps({ detail: makePrDetail({ headOid: 'def', commitCount: 3 }) }) // while reviewing on GitHub
   await click('Squash and merge')

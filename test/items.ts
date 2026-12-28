@@ -1,4 +1,4 @@
-import type { FeedEvent, Issue, IssueDetail, Pr, PrDetail } from '../src/shared/schema.ts'
+import type { Detail, FeedEvent, Issue, IssueDetail, ItemReply, Pr, PrDetail, Unread } from '../src/shared/schema.ts'
 
 /** Sample items for tests. */
 
@@ -9,6 +9,7 @@ const base = {
   updatedAt: '2026-12-28T10:00:00Z',
   labels: [],
   assignees: [],
+  own: false,
 }
 
 export const makePr = (o: Partial<Pr> = {}): Pr => ({
@@ -78,3 +79,17 @@ export const makeEvent = (o: Partial<FeedEvent> = {}): FeedEvent => {
   }
   return { ...e, id: `${e.repo}#${e.number}:${e.action}:${e.at}` }
 }
+
+export const makeUnread = (o: Partial<Unread> = {}): Unread => ({
+  number: 88,
+  activityId: 1,
+  created: false,
+  comments: 0,
+  reviews: 0,
+  status: null,
+  labels: false,
+  ...o,
+})
+
+/** What the server answers when asked for an item. */
+export const makeReply = (detail: Detail, activityId = 0): ItemReply => ({ ...detail, activityId })

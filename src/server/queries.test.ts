@@ -102,6 +102,47 @@ it('fetches one item with its whole history', async () => {
   expect(found?.events.map(e => e.action)).toEqual(['opened', 'closed'])
 })
 
+const talk = () => ({
+  comments: { nodes: [{ author: { login: 'ana' }, createdAt: at(9), body: 'Done' }] },
+  reviews: {
+    nodes: [
+      { author: { login: 'sam' }, submittedAt: at(5), body: '', state: 'APPROVED' },
+      { author: { login: 'sam' }, submittedAt: at(4), body: '', state: 'COMMENTED' },
+      { author: { login: 'me' }, submittedAt: null, body: 'draft', state: 'PENDING' },
+    ],
+  },
+})
+it('loads recent comments and reviews with open items, without pending and empty reviews', async () => {
+  fake.addPr('api', { number: 412, ...talk() })
+  fake.addIssue('api', { number: 88, comments: talk().comments })
+  const { comments } = await fetchRepo(gh, 'o', 'api', longAgo)
+  const expected = [
+    { author: 'sam', at: at(5), reviewState: 'APPROVED', own: false },
+    { author: 'ana', at: at(9), reviewState: null, own: false },
+  ]
+  expect(comments.get(412)).toMatchObject(expected)
+  expect(comments.get(88)).toMatchObject(expected.slice(1))
+  expect((await fetchItem(gh, 'o', 'api', 412))?.comments).toEqual(comments.get(412))
+})
+
+it('gives a comment the same ID in the board and the detail', async () => {
+  fake.addPr('api', { number: 412, ...talk() })
+  const { comments } = await fetchRepo(gh, 'o', 'api', longAgo)
+  const detail = await fetchPrDetail(gh, 'o', 'api', 412)
+  expect(detail.comments.map(c => c.id)).toEqual(comments.get(412)!.map(c => c.id))
+  expect(new Set(detail.comments.map(c => c.id)).size).toBe(2)
+})
+
+it("knows which items and comments are the user's own", async () => {
+  const comments = { nodes: [{ author: { login: 'me' }, createdAt: at(9), body: 'Done' }] }
+  fake.addIssue('api', { number: 1, author: { login: 'me' }, comments })
+  fake.addIssue('api', { number: 2 })
+  const { issues, ...board } = await fetchRepo(gh, 'o', 'api', longAgo)
+  expect(issues.map(i => [i.number, i.own])).toEqual([[1, true], [2, false]])
+  expect(board.comments.get(1)).toMatchObject([{ own: true }])
+  expect((await fetchIssueDetail(gh, 'o', 'api', 1)).comments).toMatchObject([{ own: true }])
+})
+
 it('returns null for a deleted item', async () => {
   expect(await fetchItem(gh, 'o', 'api', 999)).toBeNull()
 })
