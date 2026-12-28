@@ -27,11 +27,18 @@ const draft = ref(new Map<string, boolean>())
 
 const isCurrent = (id: string) => props.current.some(o => o.id === id)
 const isChecked = (id: string) => draft.value.get(id) ?? isCurrent(id)
-const shown = computed(() => options.value.filter(o => o.name.toLowerCase().includes((search.value ?? '').toLowerCase())))
+/** Selected when the menu opened. Fixed until it closes, so that ticking an option doesn't move it. */
+const selected = ref(new Set<string>())
+const shown = computed(() => {
+  const found = options.value.filter(o => o.name.toLowerCase().includes((search.value ?? '').toLowerCase()))
+  const isSelected = (o: Option) => selected.value.has(o.id)
+  return [found.filter(isSelected), found.filter(o => !isSelected(o))].filter(group => group.length)
+})
 
 watch(open, async isOpen => {
   if (!isOpen) return
   draft.value = new Map()
+  selected.value = new Set(props.current.map(o => o.id))
   search.value = ''
   error.value = null
   loading.value = true
@@ -69,18 +76,21 @@ async function submit() {
         <v-card width="280" max-height="420" class="d-flex flex-column">
           <v-alert v-if="error" type="error" density="compact" :text="error" />
           <v-progress-linear v-if="loading" indeterminate />
-          <v-text-field v-model="search" label="Search" density="compact" hide-details class="ma-3 flex-grow-0" />
+          <v-text-field v-model="search" autofocus label="Search" density="compact" hide-details class="ma-3 flex-grow-0" />
           <div class="overflow-y-auto px-3">
-            <v-checkbox
-              v-for="o in shown"
-              :key="o.id"
-              :model-value="isChecked(o.id)"
-              :label="o.name"
-              :aria-label="o.name"
-              density="compact"
-              hide-details
-              @update:model-value="draft.set(o.id, !!$event)"
-            />
+            <template v-for="(group, i) in shown" :key="group[0]!.id">
+              <v-divider v-if="i > 0" class="my-1" />
+              <v-checkbox
+                v-for="o in group"
+                :key="o.id"
+                :model-value="isChecked(o.id)"
+                :label="o.name"
+                :aria-label="o.name"
+                density="compact"
+                hide-details
+                @update:model-value="draft.set(o.id, !!$event)"
+              />
+            </template>
             <p v-if="!loading && !error && !shown.length" class="text-medium-emphasis">Nothing found</p>
           </div>
           <v-card-actions>

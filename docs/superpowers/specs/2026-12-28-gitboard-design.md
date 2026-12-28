@@ -200,7 +200,7 @@ Comments (4)                             │ Linked PR  #412
                          Completed / Not planned / Duplicate of #___
 ```
 
-Tag picker shown open. Tags are the repo's existing GitHub labels.
+Tag picker shown open. Opening a picker focuses its search, and lists what is already selected first. Tags are the repo's existing GitHub labels.
 
 ### Shared modal behavior
 

@@ -74,6 +74,29 @@ test('merge from the modal', async ({ page, server }) => {
   expect(server.fake.mutations.map(m => m.name)).toEqual(['mergePullRequest'])
 })
 
+test('a picker opens with its search focused and the selected items first', async ({ page, server }) => {
+  const repo = server.fake.repos.get('api')!
+  repo.labels = ['auth', 'bug', 'ui'].map(name => ({ id: name, name, color: 'd73a4a' }))
+  repo.users = ['ana', 'sam'].map(login => ({ id: login, login }))
+  server.fake.addIssue('api', { number: 88, labels: { nodes: [repo.labels[2]] }, assignees: { nodes: [repo.users[1]] } })
+  await page.goto(`${server.url}/#/api/issue/88`)
+  const names = () => page.getByRole('checkbox').evaluateAll(boxes => boxes.map(b => b.getAttribute('aria-label')))
+  for (const [title, order] of [['tags', ['ui', 'auth', 'bug']], ['assignees', ['sam', 'ana']]] as const) {
+    await page.getByRole('button', { name: `Edit ${title}` }).click()
+    await expect(page.getByRole('textbox', { name: 'Search' })).toBeFocused()
+    await expect.poll(names).toEqual(order)
+    // Ticking an option must not move it.
+    await page.getByRole('checkbox').last().check()
+    expect(await names()).toEqual(order)
+    await page.getByRole('button', { name: 'Cancel' }).click()
+    await expect(page.getByRole('checkbox')).toHaveCount(0)
+    await page.getByRole('button', { name: `Edit ${title}` }).click()
+    await expect(page.getByRole('textbox', { name: 'Search' })).toBeFocused()
+    await page.getByRole('button', { name: 'Cancel' }).click()
+    await expect(page.getByRole('checkbox')).toHaveCount(0)
+  }
+})
+
 test('an outdated branch can be rebased', async ({ page, server }) => {
   server.fake.addPr('api', { number: 412, mergeStateStatus: 'BEHIND' })
   await page.goto(`${server.url}/#/api/pr/412`)
