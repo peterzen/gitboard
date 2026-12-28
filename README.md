@@ -72,7 +72,8 @@ Open http://localhost:4000 and choose repos from the Repos menu.
 docker compose up -d --build
 ```
 
-- Only the dashboard port is published, at `HOST` and `PORT` from `.env`. To reach it from other machines, set `HOST` to this machine's internal address rather than `0.0.0.0`.
+- The dashboard is published at `HOST` and `PORT` from `.env`. To reach it from other machines, set `HOST` to this machine's internal address rather than `0.0.0.0`.
+- The webhook port is published at 4001 on all of this machine's addresses, for use with your own reverse proxy. It accepts only signed deliveries. The tunnel doesn't need it, so if you use only the tunnel, you can remove the `4001:4001` line from `compose.yaml`.
 - Never point the tunnel at port 4000: that is the dashboard, which has no login.
 - `WEBHOOK_PORT` and `DATA_DIR` are fixed inside the container. The repo selection is kept in a Docker volume.
 
