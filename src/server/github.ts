@@ -87,10 +87,12 @@ function classify(
     (res.status === 403 && /rate limit/i.test(message)) ||
     body?.errors?.some(e => e.type === 'RATE_LIMITED' || e.type === 'RATE_LIMIT')
   if (limited) {
+    // Short-term limits also apply while quota is left. Those pass well before the quota resets.
+    const usedUp = quota?.remaining === 0
     const retryAt = retryAfter
       ? new Date(Date.now() + Number(retryAfter) * 1000)
-      : quota
-        ? new Date(quota.resetAt)
+      : usedUp
+        ? new Date(quota!.resetAt)
         : null
     return new GitHubError('rate_limit', `GitHub rate limit reached: ${message}`, retryAt)
   }

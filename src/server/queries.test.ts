@@ -159,6 +159,14 @@ it('reports an unreachable server as a network error, without the token', async 
   expect(String(err) + JSON.stringify(err)).not.toContain(token)
 })
 
+it('waits for the quota reset only when the quota is used up', async () => {
+  fake.failNext('rate_limit') // a short-term limit, with quota left
+  await expect(listOrgRepos(gh, 'o')).rejects.toMatchObject({ kind: 'rate_limit', retryAt: null })
+  fake.useQuota(5000)
+  fake.failNext('rate_limit')
+  await expect(listOrgRepos(gh, 'o')).rejects.toMatchObject({ kind: 'rate_limit', retryAt: expect.any(Date) })
+})
+
 it('tracks quota from responses', async () => {
   await listOrgRepos(gh, 'o')
   expect(gh.quota).toMatchObject({ limit: 5000 })

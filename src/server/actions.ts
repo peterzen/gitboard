@@ -53,7 +53,12 @@ export function createActions({ gh, org, sync }: { gh: GitHub; org: string; sync
       // Even a failed change may have been partly applied.
       await sync.syncItem(repo, number)
     }
-    return detail(repo, number, kind)
+    return detail(repo, number, kind).catch(() => {
+      throw new ActionError({
+        code: 'unavailable',
+        message: "Done on GitHub, but the result couldn't be loaded. It will show up here shortly.",
+      })
+    })
   }
 
   async function duplicateId(repo: string, number: number, duplicateOf: number): Promise<string> {
@@ -102,7 +107,7 @@ export function createActions({ gh, org, sync }: { gh: GitHub; org: string; sync
         kind === 'pr' ? mutate('reopenPullRequest', { pullRequestId: id }) : mutate('reopenIssue', { issueId: id }),
       ),
 
-    async merge(repo, number, { method, headOid, commitCount }) {
+    async merge(repo, number, { method, headOid, baseRef, commitCount }) {
       const pr = await fetchPrDetail(gh, org, repo, number)
       if (pr.headOid !== headOid) {
         throw new ActionError({
@@ -110,6 +115,10 @@ export function createActions({ gh, org, sync }: { gh: GitHub; org: string; sync
           message: 'The branch changed since you opened this.',
           newCommits: Math.max(0, pr.commitCount - commitCount),
         })
+      }
+      // GitHub can retarget a PR by itself, such as when its base branch is deleted.
+      if (pr.baseRef !== baseRef) {
+        throw new ActionError({ code: 'head_moved', message: `This PR now targets ${pr.baseRef} instead of ${baseRef}.` })
       }
       // Checked here, not only on the page: GitHub may let an admin's token skip branch rules.
       const gate = mergeGate(pr)

@@ -1,3 +1,12 @@
+<script lang="ts">
+/** The commits and target branch the user last looked at. */
+export interface SeenPr {
+  headOid: string
+  baseRef: string
+  commitCount: number
+}
+</script>
+
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { mergeGate } from '../../shared/rules.ts'
@@ -10,6 +19,7 @@ import type { Run } from '../useDetail.ts'
 const props = defineProps<{
   /** Kept current while the dialog is open. */
   detail: PrDetail
+  seen: SeenPr
   method: MergeMethod
   methodName: string
   org: string
@@ -18,34 +28,38 @@ const props = defineProps<{
   run: Run
   reload: () => Promise<void>
 }>()
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: []; refreshed: [] }>()
 const now = useNow(60_000)
 
-/** What the user is agreeing to merge. Changes only when they press Refresh. */
-const seen = ref({ headOid: props.detail.headOid, commitCount: props.detail.commitCount })
 const refused = computed(() => (props.error?.code === 'head_moved' ? props.error : null))
 const refreshedAfter = ref<ApiFailure | null>(null)
 
 const moved = computed(
-  () => props.detail.headOid !== seen.value.headOid || (refused.value !== null && refused.value !== refreshedAfter.value),
+  () =>
+    props.detail.headOid !== props.seen.headOid ||
+    props.detail.baseRef !== props.seen.baseRef ||
+    (refused.value !== null && refused.value !== refreshedAfter.value),
 )
 const notice = computed(() => {
-  const n = Math.max(props.detail.commitCount - seen.value.commitCount, refused.value?.newCommits ?? 0)
+  if (props.detail.baseRef !== props.seen.baseRef) {
+    return `This PR now targets ${props.detail.baseRef} instead of ${props.seen.baseRef}.`
+  }
+  const n = Math.max(props.detail.commitCount - props.seen.commitCount, refused.value?.newCommits ?? 0)
   return n > 0
     ? `${n} new commit${n === 1 ? '' : 's'} since you opened this.`
-    : 'The branch changed since you opened this.'
+    : (refused.value?.message ?? 'The branch changed since you opened this.')
 })
 const gate = computed(() => mergeGate(props.detail))
 
 async function refresh() {
   await props.reload()
   refreshedAfter.value = refused.value
-  seen.value = { headOid: props.detail.headOid, commitCount: props.detail.commitCount }
+  emit('refreshed')
 }
 
 async function confirm() {
   const { repo, number } = props.detail
-  const body = { method: props.method, ...seen.value }
+  const body = { method: props.method, ...props.seen }
   if (await props.run('merge', () => api.merge(repo, number, body))) emit('close')
 }
 </script>

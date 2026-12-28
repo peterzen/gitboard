@@ -11,7 +11,7 @@ const text = computed(() => {
   const label = state === 'quiet' && reason ? reason.charAt(0).toLowerCase() + reason.slice(1) : state
   return `${label} · ${lastContactAt ? `${age(lastContactAt, now.value)} ago` : 'no data yet'}`
 })
-const color = computed(() => ({ live: 'success', quiet: 'warning', disconnected: 'error' })[props.health.state])
+const color = computed(() => ({ connecting: 'info', live: 'success', quiet: 'warning', disconnected: 'error' })[props.health.state])
 const quota = computed(() => {
   const q = props.health.quota
   return q ? `GitHub quota: ${q.remaining} of ${q.limit} left` : 'GitHub quota: unknown'

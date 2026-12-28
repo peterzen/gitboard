@@ -125,7 +125,8 @@ export const RepoState = z.object({
 export type RepoState = z.infer<typeof RepoState>
 
 export const Health = z.object({
-  state: z.enum(['live', 'quiet', 'disconnected']),
+  /** "connecting" until GitHub first answers. */
+  state: z.enum(['connecting', 'live', 'quiet', 'disconnected']),
   reason: z.string().nullable(),
   lastContactAt: z.string().nullable(),
   quota: z.object({ remaining: z.number(), limit: z.number(), resetAt: z.string() }).nullable(),
@@ -176,8 +177,13 @@ export type CloseBody = z.infer<typeof CloseBody>
 export const ReopenBody = z.object({ kind: ItemKind })
 export type ReopenBody = z.infer<typeof ReopenBody>
 
-/** headOid and commitCount describe what the user was looking at. */
-export const MergeBody = z.object({ method: MergeMethod, headOid: z.string(), commitCount: z.number().int() })
+/** headOid, baseRef and commitCount describe what the user was looking at. */
+export const MergeBody = z.object({
+  method: MergeMethod,
+  headOid: z.string(),
+  baseRef: z.string(),
+  commitCount: z.number().int(),
+})
 export type MergeBody = z.infer<typeof MergeBody>
 
 export const ApiError = z.object({

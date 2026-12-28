@@ -73,7 +73,7 @@ it('shows an added repo as loading, and leaves a known one alone', () => {
 it('publishes nothing when nothing changed', () => {
   board.setRepo('api', [pr], [issue])
   board.upsertItem(issue)
-  board.setHealth({ state: 'live' })
+  board.setHealth({ state: 'connecting' })
   expect(fn).not.toHaveBeenCalled()
 })
 it('publishes a snapshot when a repo is removed, without its feed lines', () => {

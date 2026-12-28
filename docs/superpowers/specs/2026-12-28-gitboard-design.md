@@ -179,7 +179,7 @@ If commits arrive first:
 - Only merge methods the repo allows are offered.
 - Merging follows GitHub's rules **[call]**: enabled whenever GitHub would accept a normal merge. A failing optional check shows a warning in the confirmation but does not block. An approval is needed only if the repo requires one.
 - When merging is blocked, the button is disabled and the reason is shown. Admin bypass of branch rules is not offered; use GitHub for that.
-- The merge request includes the head SHA shown to the user, so GitHub rejects it if the branch has moved.
+- The merge request includes the head SHA and target branch as they were when the user opened the PR. If either changed since, even before the merge dialog was opened, merging stops until the user refreshes.
 - GitHub computes mergeability lazily; while unknown, show "checking" and re-query.
 
 ### Issue detail

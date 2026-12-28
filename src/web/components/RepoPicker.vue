@@ -17,9 +17,18 @@ const shown = computed(() => {
   return all.filter(r => r.toLowerCase().includes(search.value.trim().toLowerCase()))
 })
 
-watch(open, isOpen => (isOpen ? load() : save()))
+/** Set once the list has loaded. Closing before that must not clear the selection. */
+const ready = ref(false)
+let reopening = false
+
+watch(open, isOpen => {
+  if (!isOpen) return void save()
+  if (!reopening) return void load()
+  reopening = false
+})
 
 async function load() {
+  ready.value = false
   error.value = null
   search.value = ''
   loading.value = true
@@ -28,6 +37,7 @@ async function load() {
     available.value = lists.available
     saved.value = lists.selected
     chosen.value = [...lists.selected]
+    ready.value = true
   } catch (e) {
     error.value = (e as Error).message
   } finally {
@@ -37,14 +47,19 @@ async function load() {
 
 async function save() {
   const same = chosen.value.length === saved.value.length && chosen.value.every(r => saved.value.includes(r))
-  // Closing before the list loaded must not clear the selection.
-  if (same || loading.value || error.value) return
+  if (same || !ready.value) return
+  error.value = null
+  const wanted = [...chosen.value]
   try {
-    await api.setRepos(chosen.value)
-    saved.value = [...chosen.value]
+    await api.setRepos(wanted)
+    saved.value = wanted
   } catch (e) {
-    open.value = true
-    error.value = (e as Error).message
+    error.value = `Not saved: ${(e as Error).message}`
+    // Come back with the choices as they were, so closing again retries.
+    if (!open.value) {
+      reopening = true
+      open.value = true
+    }
   }
 }
 </script>

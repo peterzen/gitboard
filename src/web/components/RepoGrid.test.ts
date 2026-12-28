@@ -41,6 +41,11 @@ it('narrows to repos with PRs needing attention', () => {
   ])
   expect(grid({ attention: true }).text()).toContain('Nothing needs attention')
 })
+it('keeps repos that failed or are loading visible while narrowed', () => {
+  const failed = { ...repos[0]!, error: 'Not found' }
+  const loading = { ...repos[1]!, loaded: false }
+  expect(names(grid({ attention: true, repos: [failed, loading] }))).toEqual(['web', 'api'])
+})
 it('has its own text for loading and for no repos selected', () => {
   expect(grid({ repos: [], loaded: false }).text()).toContain('Loading')
   expect(grid({ repos: [] }).text()).toContain('No repos selected')

@@ -29,12 +29,14 @@ export interface FakeGitHub {
   /** Operation names, in the order received. */
   requests: string[]
   mutations: { name: string; input: Raw }[]
+  afterMutation: (() => void) | null
   addRepo(name: string, partial?: Partial<FakeRepo>): FakeRepo
   addPr(repo: string, partial: Raw): Raw
   addIssue(repo: string, partial: Raw): Raw
   addEvent(repo: string, number: number, typename: string, at: string, actor: string): void
   /** Fails the next request, or the next one for the given operation. */
   failNext(kind: GitHubErrorKind, message?: string, operation?: string): void
+  useQuota(points: number): void
   /** Computes the next answer for an operation, then holds it until released. */
   hold(operation: string): { reached: Promise<void>; release(): void }
   close(): Promise<void>
@@ -128,6 +130,7 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
       throw new Error(`The fake doesn't know ${name}`)
     }
     item.updatedAt = now()
+    fake.afterMutation?.()
     return { [name]: { clientMutationId: null } }
   }
 
@@ -143,7 +146,7 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
         res.writeHead(status, {
           'content-type': 'application/json',
           'x-ratelimit-limit': '5000',
-          'x-ratelimit-remaining': String(5000 - used),
+          'x-ratelimit-remaining': String(Math.max(0, 5000 - used)),
           'x-ratelimit-reset': String(Math.floor(Date.now() / 1000) + 3600),
         })
         res.end(JSON.stringify(body))
@@ -202,7 +205,8 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
     return node
   }
 
-  return {
+  const fake: FakeGitHub = {
+    afterMutation: null,
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     repos,
     requests,
@@ -255,6 +259,9 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
     failNext(kind, message = `Simulated ${kind}`, operation) {
       failures.push({ kind, message, operation })
     },
+    useQuota(points) {
+      used += points
+    },
     hold(operation) {
       let reach!: () => void
       let release!: () => void
@@ -269,4 +276,5 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
         server.closeAllConnections()
       }),
   }
+  return fake
 }

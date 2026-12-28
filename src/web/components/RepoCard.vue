@@ -30,7 +30,9 @@ const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
     <div class="px-2 pb-3">
       <ItemRow v-for="item in items" :key="item.number" :item="item" :org="org" />
       <p v-if="!repo.loaded && !repo.error" class="text-medium-emphasis px-2">Loading…</p>
-      <p v-else-if="repo.loaded && !items.length" class="text-medium-emphasis px-2">No open items</p>
+      <p v-else-if="repo.loaded && !items.length" class="text-medium-emphasis px-2">
+        {{ attention ? 'Nothing needs attention' : 'No open items' }}
+      </p>
     </div>
   </v-card>
 </template>

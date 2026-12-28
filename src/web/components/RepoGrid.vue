@@ -35,7 +35,7 @@ const shown = computed(() =>
   order.value
     .map(name => props.repos.find(r => r.name === name))
     .filter(r => r !== undefined)
-    .filter(r => !props.attention || r.prs.some(needsAttention)),
+    .filter(r => !props.attention || r.error || !r.loaded || r.prs.some(needsAttention)),
 )
 </script>
 

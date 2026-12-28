@@ -66,6 +66,7 @@ Open http://localhost:4000 and choose repos from the Repos menu.
 
 | Indicator | Meaning |
 |---|---|
+| connecting | Waiting for GitHub's first answer |
 | live | Connected, with no sign of missed webhooks |
 | webhooks quiet | A refresh found something no webhook announced. Check the app's recent deliveries on GitHub |
 | disconnected | GitHub or the gitboard server can't be reached. Hover for the reason |
@@ -74,7 +75,7 @@ Open http://localhost:4000 and choose repos from the Repos menu.
 
 | Command | Does |
 |---|---|
-| `npm run dev` | Runs the server and page with live reload, at http://localhost:5173 |
+| `npm run dev` | Runs the server and page with live reload, at http://localhost:5173. Needs `PORT=4000`, the default |
 | `npm run check` | Type check and unit tests |
 | `npm run e2e` | Browser tests. Run `npx playwright install chromium` once first |
 

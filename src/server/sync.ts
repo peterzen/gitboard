@@ -1,6 +1,6 @@
 import type { Board } from './board.ts'
 import { type GitHub, GitHubError } from './github.ts'
-import { fetchItem, fetchRepo } from './queries.ts'
+import { fetchItem, fetchRepo, listOrgRepos } from './queries.ts'
 
 const HOUR = 3_600_000
 /** Refreshes look back a little, in case GitHub was slow to list a change. */
@@ -29,6 +29,9 @@ export function nextDelayMs(a: { cost: number; remaining: number; msToReset: num
   return Math.max(minMs, Math.min(a.msToReset, (a.cost * a.msToReset) / (a.remaining / 2)))
 }
 
+/** "stop" is for errors that would affect every repo alike. */
+type Loaded = { result: 'ok' | 'failed' | 'unreachable' } | { result: 'stop'; message: string }
+
 export function createSync(deps: {
   gh: GitHub
   board: Board
@@ -46,7 +49,10 @@ export function createSync(deps: {
   /** Items synced while their repo's refresh was in flight. */
   const syncedDuring = new Map<string, Set<number>>()
 
-  let failure: string | null = null
+  /** Only a full refresh clears this: until then, some repos may be out of date. */
+  let refreshFailure: string | null = null
+  let itemFailure: string | null = null
+  let contacted = false
   let quiet = false
   let pausedUntil = 0
   let refreshing: Promise<void> | null = null
@@ -56,22 +62,22 @@ export function createSync(deps: {
   // ---- Health ----
 
   function publishHealth(contact = false) {
+    contacted ||= contact
+    const failure = refreshFailure ?? itemFailure
     const seconds = Math.round(minIntervalMs / 1000)
     const interval = seconds > 60 && seconds % 60 === 0 ? `${seconds / 60}m` : `${seconds}s`
     board.setHealth({
-      state: failure ? 'disconnected' : quiet ? 'quiet' : 'live',
+      state: failure ? 'disconnected' : !contacted ? 'connecting' : quiet ? 'quiet' : 'live',
       reason: failure ?? (quiet ? `Webhooks quiet, refreshing every ${interval}` : null),
       quota: gh.quota,
       ...(contact && { lastContactAt: new Date(now()).toISOString() }),
     })
   }
 
-  /** Records errors that affect everything. Returns false for errors about one repo or item. */
-  function noteGlobalError(e: unknown): boolean {
-    if (!(e instanceof GitHubError) || e.kind === 'not_found' || e.kind === 'rejected') return false
+  /** True for errors that would hit every request, not only this repo or item. */
+  function affectsEverything(e: unknown): e is GitHubError {
+    if (!(e instanceof GitHubError) || (e.kind !== 'auth' && e.kind !== 'rate_limit')) return false
     if (e.kind === 'rate_limit') pausedUntil = e.retryAt?.getTime() ?? now() + 60_000
-    failure = e.message
-    publishHealth()
     return true
   }
 
@@ -92,31 +98,32 @@ export function createSync(deps: {
 
   // ---- Loading ----
 
-  const runs = new Map<string, { again: boolean; done: Promise<void> }>()
-  /** While `work` runs, further calls for the same key share one follow-up run. */
-  function coalesce(key: string, work: () => Promise<void>): Promise<void> {
+  const runs = new Map<string, { again: boolean; done: Promise<unknown> }>()
+  /** While `work` runs, further calls for the same key share one follow-up run and its result. */
+  function coalesce<T>(key: string, work: () => Promise<T>): Promise<T> {
     const current = runs.get(key)
     if (current) {
       current.again = true
-      return current.done
+      return current.done as Promise<T>
     }
-    const run = { again: false, done: Promise.resolve() }
+    const run = { again: false, done: Promise.resolve() as Promise<unknown> }
     runs.set(key, run)
-    run.done = (async () => {
+    const done = (async () => {
       try {
-        do {
+        for (;;) {
           run.again = false
-          await work()
-        } while (run.again)
+          const result = await work()
+          if (!run.again) return result
+        }
       } finally {
         runs.delete(key)
       }
     })()
-    return run.done
+    run.done = done
+    return done
   }
 
-  /** Returns false if an error affecting everything stopped it. */
-  async function loadRepo(repo: string): Promise<boolean> {
+  async function loadRepo(repo: string): Promise<Loaded> {
     const startedAt = now()
     const previous = refreshedAt.get(repo)
     const since = previous === undefined ? startedAt - 24 * HOUR : previous - OVERLAP_MS
@@ -124,41 +131,63 @@ export function createSync(deps: {
     syncedDuring.set(repo, synced)
     try {
       const loaded = await fetchRepo(gh, org, repo, new Date(since))
-      if (!selected.has(repo)) return true
+      if (!selected.has(repo)) return { result: 'ok' }
       board.setRepo(repo, loaded.prs, loaded.issues)
       const added = board.addEvents(loaded.events)
       refreshedAt.set(repo, startedAt)
       publishHealth(true)
       if (previous !== undefined) checkForMissedWebhook(repo, added.map(e => Date.parse(e.at)))
     } catch (e) {
-      if (!selected.has(repo)) return true
-      if (noteGlobalError(e)) return false
+      if (!selected.has(repo)) return { result: 'ok' }
+      if (affectsEverything(e)) return { result: 'stop', message: e.message }
       console.warn(`Couldn't load ${repo}: ${e instanceof Error ? e.message : e}`)
       board.setRepoError(repo, describe(e))
+      return { result: e instanceof GitHubError && e.kind === 'network' ? 'unreachable' : 'failed' }
     } finally {
       syncedDuring.delete(repo)
     }
     // Those items are newer than what this refresh just wrote.
     await Promise.all([...synced].map(n => sync.syncItem(repo, n)))
-    return true
+    return { result: 'ok' }
   }
 
   async function loadRepos(names: string[]) {
+    const everything = names.length === selected.size
     const queue = [...names]
-    let ok = true
+    const results: Loaded['result'][] = []
+    let stopped: string | null = null
+
     const worker = async () => {
-      while (ok && queue.length) {
+      while (stopped === null && queue.length) {
         const repo = queue.shift()!
-        await coalesce(repo, async () => {
-          if (!(await loadRepo(repo))) ok = false
-        })
+        const loaded = await coalesce(repo, () => loadRepo(repo))
+        results.push(loaded.result)
+        if (loaded.result === 'stop') stopped = loaded.message
       }
     }
     await Promise.all(Array.from({ length: PARALLEL_REPOS }, worker))
-    if (ok && names.length) {
-      failure = null
+    if (names.length === 0 && everything) stopped = await checkConnection()
+
+    if (stopped !== null) {
+      refreshFailure = stopped
+    } else if (everything) {
+      const unreachable = results.length > 0 && results.every(r => r === 'unreachable')
+      refreshFailure = unreachable ? "Can't reach GitHub" : null
+      itemFailure = null
       pausedUntil = 0
-      publishHealth()
+    }
+    publishHealth()
+  }
+
+  /** With no repos to load, this still tells whether the token and org work. */
+  async function checkConnection(): Promise<string | null> {
+    try {
+      await listOrgRepos(gh, org)
+      publishHealth(true)
+      return null
+    } catch (e) {
+      affectsEverything(e)
+      return describe(e)
     }
   }
 
@@ -222,10 +251,14 @@ export function createSync(deps: {
             board.removeItem(repo, number)
           }
           syncedDuring.get(repo)?.add(number)
-          failure = null
+          itemFailure = null
           publishHealth(true)
         } catch (e) {
-          if (!noteGlobalError(e)) console.warn(`Couldn't load ${repo}#${number}: ${describe(e)}`)
+          console.warn(`Couldn't load ${repo}#${number}: ${describe(e)}`)
+          if (affectsEverything(e) || (e instanceof GitHubError && e.kind === 'network')) {
+            itemFailure = e.message
+            publishHealth()
+          }
         }
       })
     },

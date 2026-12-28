@@ -75,7 +75,12 @@ it('confirms, then merges the commit shown', async () => {
   expect(text()).toMatch(/Squash and merge #412 into main\?[\s\S]*abc[\s\S]*Fix auth/)
   expect(text()).not.toMatch(/delete branch/i)
   await click('Confirm merge')
-  expect(merge).toHaveBeenCalledExactlyOnceWith('api', 412, { method: 'SQUASH', headOid: 'abc', commitCount: 3 })
+  expect(merge).toHaveBeenCalledExactlyOnceWith('api', 412, {
+    method: 'SQUASH',
+    headOid: 'abc',
+    baseRef: 'main',
+    commitCount: 3,
+  })
 })
 it('warns about a failing optional check but allows the merge', async () => {
   modal({ mergeState: 'UNSTABLE', checkRuns: [{ ...failed, required: false }] })
@@ -93,6 +98,27 @@ it('stops when commits arrive, until refreshed', async () => {
   await click('Refresh')
   expect(button('Confirm merge')).toBeDefined()
   expect(text()).not.toContain('new commits')
+})
+it('stops when commits arrived before the dialog was opened', async () => {
+  const merge = vi.spyOn(api, 'merge').mockResolvedValue(makePrDetail({ state: 'MERGED' }))
+  const w = modal()
+  await w.setProps({ detail: makePrDetail({ headOid: 'def', commitCount: 3 }) }) // while reviewing on GitHub
+  await click('Squash and merge')
+  expect(text()).toContain('2 new commits since you opened this.')
+  expect(button('Confirm merge')).toBeUndefined()
+  await click('Cancel')
+  await click('Squash and merge')
+  expect(button('Confirm merge')).toBeUndefined() // still not seen
+  await click('Refresh')
+  await click('Confirm merge')
+  expect(merge.mock.calls[0]![2]).toMatchObject({ headOid: 'def', commitCount: 3 })
+})
+it('stops when the PR now targets another branch', async () => {
+  const w = modal()
+  await w.setProps({ detail: makePrDetail({ baseRef: 'release' }) })
+  await click('Squash and merge')
+  expect(text()).toContain('This PR now targets release instead of main.')
+  expect(button('Confirm merge')).toBeUndefined()
 })
 it('stops when the branch was rewritten', async () => {
   const w = modal()

@@ -7,7 +7,7 @@ const input = () => s.fake.mutations[0]!.input
 const issue = (action: string, body: object = {}) => s.post(`/api/items/api/88/${action}`, { kind: 'issue', ...body })
 const pr = (action: string, body: object = {}) => s.post(`/api/items/api/412/${action}`, { kind: 'pr', ...body })
 const merge = (body: object = {}) =>
-  s.post('/api/items/api/412/merge', { method: 'SQUASH', headOid: 'abc', commitCount: 1, ...body })
+  s.post('/api/items/api/412/merge', { method: 'SQUASH', headOid: 'abc', baseRef: 'main', commitCount: 1, ...body })
 const rawPr = () => s.fake.repos.get('api')!.items.get(412)!
 
 beforeEach(async () => {
@@ -74,6 +74,19 @@ it('refuses when commits arrived', async () => {
   expect(res.status).toBe(409)
   expect(await res.json()).toMatchObject({ code: 'head_moved', newCommits: 2 })
   expect(names()).toEqual([])
+})
+it('refuses when the PR now targets another branch', async () => {
+  rawPr().baseRefName = 'release'
+  const res = await merge()
+  expect(res.status).toBe(409)
+  expect(await res.json()).toMatchObject({ code: 'head_moved', message: 'This PR now targets release instead of main.' })
+  expect(names()).toEqual([])
+})
+it('says a change was made when only reading it back failed', async () => {
+  s.fake.afterMutation = () => s.fake.failNext('network', undefined, 'PrDetail')
+  const res = await merge()
+  expect(names()).toEqual(['mergePullRequest'])
+  expect(await res.json()).toMatchObject({ message: expect.stringMatching(/^Done on GitHub/) })
 })
 it('reports commits that arrived at the last moment', async () => {
   s.fake.failNext('rejected', 'Head branch was modified. Review and try the merge again.', 'mergePullRequest')

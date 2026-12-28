@@ -16,6 +16,7 @@ const chip = (health: Partial<Health>) =>
 
 it.each<[Partial<Health>, string]>([
   [{ state: 'live' }, 'live · 40s ago'],
+  [{ state: 'connecting', lastContactAt: null }, 'connecting · no data yet'],
   [{ state: 'quiet', reason: 'Webhooks quiet, refreshing every 60s' }, 'webhooks quiet, refreshing every 60s · 40s ago'],
   [{ state: 'disconnected', lastContactAt: '2026-12-28T09:55:00Z' }, 'disconnected · 5m ago'],
   [{ state: 'disconnected', lastContactAt: null }, 'disconnected · no data yet'],

@@ -21,7 +21,7 @@ export function connectBoard(openSource: (url: string) => EventSource): BoardCon
   const org = ref('')
   const repos = shallowRef<RepoState[]>([])
   const feed = shallowRef<FeedEvent[]>([])
-  const health = shallowRef<Health>({ state: 'live', reason: null, lastContactAt: null, quota: null })
+  const health = shallowRef<Health>({ state: 'connecting', reason: null, lastContactAt: null, quota: null })
   const loaded = ref(false)
 
   let source: EventSource

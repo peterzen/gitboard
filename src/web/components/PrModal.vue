@@ -11,7 +11,7 @@ import CommentList from './CommentList.vue'
 import ItemLayout from './ItemLayout.vue'
 import ItemPickers from './ItemPickers.vue'
 import MarkdownText from './MarkdownText.vue'
-import MergeDialog from './MergeDialog.vue'
+import MergeDialog, { type SeenPr } from './MergeDialog.vue'
 
 const props = defineProps<{
   detail: PrDetail
@@ -33,6 +33,11 @@ const method = computed(() => {
   return picked.value && allowed.includes(picked.value) ? picked.value : (allowed[0] ?? 'MERGE')
 })
 const merging = ref(false)
+/** What the user opened. The modal keeps updating, so newer commits must be pointed out before merging. */
+const seen = ref(pick(props.detail))
+function pick({ headOid, baseRef, commitCount }: PrDetail): SeenPr {
+  return { headOid, baseRef, commitCount }
+}
 const gate = computed(() => mergeGate(props.detail))
 
 const count = (state: string) => props.detail.checkRuns.filter(c => c.state === state).length
@@ -149,6 +154,7 @@ const act = (name: 'close' | 'reopen') =>
   </ItemLayout>
   <MergeDialog
     v-if="merging"
+    :seen="seen"
     :detail="detail"
     :method="method"
     :method-name="METHODS[method]"
@@ -157,6 +163,7 @@ const act = (name: 'close' | 'reopen') =>
     :error="error"
     :run="run"
     :reload="reload"
+    @refreshed="seen = pick(detail)"
     @close="merging = false"
   />
 </template>

@@ -39,6 +39,23 @@ it('saves nothing when nothing changed', async () => {
   await settle()
   expect(save).not.toHaveBeenCalled()
 })
+it('keeps the choices and explains when saving fails, then retries', async () => {
+  const load = vi.spyOn(api, 'repos').mockResolvedValue({ available: ['api', 'web'], selected: ['api'] })
+  const save = vi
+    .spyOn(api, 'setRepos')
+    .mockRejectedValueOnce(new ApiFailure({ code: 'unavailable', message: 'Disk full' }))
+    .mockResolvedValue()
+  const picker = await openPicker()
+  await toggle('web')
+  await picker.get('button').trigger('click')
+  await settle()
+  expect(body()).toContain('Disk full')
+  expect(document.querySelector<HTMLInputElement>('input[aria-label="web"]')!.checked).toBe(true)
+  expect(load).toHaveBeenCalledTimes(1)
+  ;(picker.vm as unknown as { open: boolean }).open = false
+  await settle()
+  expect(save.mock.calls).toEqual([[['api', 'web']], [['api', 'web']]])
+})
 it('says why the list could not load', async () => {
   vi.spyOn(api, 'repos').mockRejectedValue(new ApiFailure({ code: 'unavailable', message: "Can't reach GitHub" }))
   await openPicker()

@@ -30,7 +30,7 @@ export function createBoard(org: string): Board {
   const repos = new Map<string, RepoState>()
   const subscribers = new Set<(m: ServerMessage) => void>()
   let feed: FeedEvent[] = []
-  let health: Health = { state: 'live', reason: null, lastContactAt: null, quota: null }
+  let health: Health = { state: 'connecting', reason: null, lastContactAt: null, quota: null }
 
   const publish = (m: ServerMessage) => {
     for (const fn of subscribers) fn(m)

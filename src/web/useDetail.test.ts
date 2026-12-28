@@ -75,7 +75,7 @@ it('stops asking after 10 more tries, and when closed', async () => {
   expect(load).toHaveBeenCalledTimes(11)
 })
 it('runs one action at a time and shows its result', async () => {
-  vi.spyOn(api, 'detail').mockResolvedValue(makeIssueDetail())
+  const load = vi.spyOn(api, 'detail').mockResolvedValueOnce(makeIssueDetail())
   const { detail, pending, run } = use()
   await flushPromises()
   let finish!: (d: ReturnType<typeof makeIssueDetail>) => void
@@ -84,10 +84,22 @@ it('runs one action at a time and shows its result', async () => {
   const second = vi.fn()
   expect(await run('close', second)).toBe(false)
   expect(second).not.toHaveBeenCalled()
+  load.mockReturnValue(new Promise(() => {}))
   finish(makeIssueDetail({ state: 'CLOSED' }))
   expect(await first).toBe(true)
   expect(pending.value).toBeNull()
   expect(detail.value?.state).toBe('CLOSED')
+})
+it('keeps checking mergeability after an action such as reopening', async () => {
+  vi.spyOn(api, 'detail')
+    .mockResolvedValueOnce(makePrDetail({ state: 'CLOSED' }))
+    .mockResolvedValueOnce(makePrDetail({ mergeState: 'UNKNOWN' }))
+    .mockResolvedValue(makePrDetail())
+  const { detail, run } = use('pr')
+  await flushPromises()
+  await run('reopen', async () => makePrDetail({ mergeState: 'UNKNOWN' }))
+  await vi.advanceTimersByTimeAsync(3_000)
+  expect(detail.value).toMatchObject({ mergeState: 'CLEAN' })
 })
 it('reports a failed action, reloads, and clears the error on the next try', async () => {
   const load = vi.spyOn(api, 'detail').mockResolvedValue(makeIssueDetail())

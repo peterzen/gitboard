@@ -76,8 +76,10 @@ export function useDetail(repo: string, number: number, kind: ItemKind): UseDeta
       error.value = null
       try {
         const result = await work()
-        latest++ // Anything still loading is older than this.
         detail.value = result
+        // Replaces anything still loading, and follows up on whether a PR can merge.
+        rechecks = 0
+        void load()
         return true
       } catch (e) {
         error.value = e instanceof ApiFailure ? e : new ApiFailure({ code: 'unavailable', message: (e as Error).message })
