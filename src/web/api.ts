@@ -1,0 +1,76 @@
+import { z } from 'zod'
+import {
+  ApiError,
+  type ChangeBody,
+  type CloseBody,
+  Detail,
+  type ItemKind,
+  type MergeBody,
+  Pickers,
+  type ReopenBody,
+  RepoLists,
+} from '../shared/schema.ts'
+
+export class ApiFailure extends Error {
+  readonly code: ApiError['code']
+  readonly newCommits: number | undefined
+  constructor(body: ApiError) {
+    super(body.message)
+    this.name = 'ApiFailure'
+    this.code = body.code
+    this.newCommits = body.newCommits
+  }
+}
+
+async function request<T>(schema: z.ZodType<T>, method: string, path: string, body?: unknown): Promise<T> {
+  let res: Response
+  let text: string
+  try {
+    res = await fetch(`/api${path}`, {
+      method,
+      ...(body !== undefined && {
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      }),
+    })
+    text = await res.text()
+  } catch {
+    throw new ApiFailure({ code: 'unavailable', message: "Can't reach the gitboard server" })
+  }
+  const json = parseJson(text)
+  if (!res.ok) {
+    throw new ApiFailure(
+      ApiError.safeParse(json).data ?? { code: 'unavailable', message: text || `The server replied ${res.status}` },
+    )
+  }
+  const parsed = schema.safeParse(json)
+  if (!parsed.success) throw new ApiFailure({ code: 'unavailable', message: 'The server sent something unexpected' })
+  return parsed.data
+}
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return undefined
+  }
+}
+
+const item = (repo: string, number: number) => `/items/${encodeURIComponent(repo)}/${number}`
+const act = (repo: string, number: number, action: string, body: unknown) =>
+  request(Detail, 'POST', `${item(repo, number)}/${action}`, body)
+
+export const api = {
+  repos: () => request(RepoLists, 'GET', '/repos'),
+  setRepos: async (selected: string[]): Promise<void> => {
+    await request(z.undefined(), 'PUT', '/repos', { selected })
+  },
+  detail: (repo: string, number: number, kind: ItemKind) =>
+    request(Detail, 'GET', `${item(repo, number)}?kind=${kind}`),
+  pickers: (repo: string) => request(Pickers, 'GET', `/pickers/${encodeURIComponent(repo)}`),
+  labels: (repo: string, number: number, body: ChangeBody) => act(repo, number, 'labels', body),
+  assignees: (repo: string, number: number, body: ChangeBody) => act(repo, number, 'assignees', body),
+  close: (repo: string, number: number, body: CloseBody) => act(repo, number, 'close', body),
+  reopen: (repo: string, number: number, body: ReopenBody) => act(repo, number, 'reopen', body),
+  merge: (repo: string, number: number, body: MergeBody) => act(repo, number, 'merge', body),
+}
