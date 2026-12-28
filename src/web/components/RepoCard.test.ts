@@ -1,0 +1,67 @@
+// @vitest-environment jsdom
+import { expect, it } from 'vitest'
+import { makeIssue, makePr } from '../../../test/items.ts'
+import { mountWithVuetify } from '../../../test/mount.ts'
+import type { PrStatus, RepoState } from '../../shared/schema.ts'
+import { prStatus } from '../../shared/rules.ts'
+import RepoCard from './RepoCard.vue'
+
+const base: RepoState = { name: 'api', prs: [], issues: [], error: null, loaded: true }
+const card = (repo: Partial<RepoState>, props = {}) =>
+  mountWithVuetify(RepoCard, { props: { repo: { ...base, ...repo }, org: 'o', attention: false, ...props } })
+const rows = (w: ReturnType<typeof card>) => w.findAll('[data-item]').map(r => Number(r.attributes('data-item')))
+
+it('shows total counts and the 3 latest of each', () => {
+  const w = card({
+    prs: [1, 2, 3, 4, 5].map(number => makePr({ number })),
+    issues: [11, 12, 13, 14].map(number => makeIssue({ number })),
+  })
+  expect(w.text()).toContain('5 PRs')
+  expect(w.text()).toContain('4 issues')
+  expect(rows(w)).toEqual([1, 2, 3, 11, 12, 13])
+  expect(w.findAll('a').some(a => a.attributes('href') === '#/api/all')).toBe(true)
+})
+it('uses the singular for one', () => {
+  expect(card({ prs: [makePr()], issues: [makeIssue()] }).text()).toMatch(/1 PR(?!s).*1 issue(?!s)/s)
+})
+it('links a PR to its modal and ↗ to the changes tab', () => {
+  const [title, changes] = card({ prs: [makePr()] }).get('[data-item="412"]').findAll('a')
+  expect(title!.attributes('href')).toBe('#/api/pr/412')
+  expect(changes!.attributes()).toMatchObject({
+    href: 'https://github.com/o/api/pull/412/files',
+    target: '_blank',
+    rel: 'noopener',
+  })
+})
+it('shows tags on issues', () => {
+  const w = card({ issues: [makeIssue({ labels: [{ id: 'L1', name: 'bug', color: 'd73a4a' }] })] })
+  expect(w.get('[data-item="88"]').text()).toContain('bug')
+})
+it.each<[Parameters<typeof makePr>[0], PrStatus, string]>([
+  [{ isDraft: true }, 'draft', '○ draft'],
+  [{ mergeable: 'CONFLICTING' }, 'conflicts', '✗ conflicts'],
+  [{ checks: 'FAILURE' }, 'failing', '✗ checks failing'],
+  [{ reviewDecision: 'CHANGES_REQUESTED' }, 'changes_requested', '● changes requested'],
+  [{ checks: 'PENDING' }, 'running', '◌ checks running'],
+  [{}, 'ready', '✓ ready to merge'],
+  [{ mergeState: 'BLOCKED', reviewDecision: 'REVIEW_REQUIRED' }, 'review_needed', '○ review needed'],
+  [{ mergeState: 'UNKNOWN' }, 'checking', '◌ checking'],
+  [{ mergeState: 'BLOCKED' }, 'blocked', '✗ blocked'],
+])('describes %j', (o, status, text) => {
+  expect(prStatus(makePr(o))).toBe(status)
+  expect(card({ prs: [makePr(o)] }).text()).toContain(text)
+})
+it('shows only PRs needing attention, but all of them', () => {
+  const prs = [1, 2, 3, 4].map(number => makePr({ number }))
+  const w = card({ prs: [...prs, makePr({ number: 5, isDraft: true })], issues: [makeIssue()] }, { attention: true })
+  expect(rows(w)).toEqual([1, 2, 3, 4])
+})
+it('shows a repo error, keeping its items', () => {
+  const w = card({ error: 'Not found', issues: [makeIssue()] })
+  expect(w.text()).toContain('Not found')
+  expect(rows(w)).toEqual([88])
+})
+it('has its own text for loading and for no open items', () => {
+  expect(card({ loaded: false }).text()).toContain('Loading')
+  expect(card({}).text()).toContain('No open items')
+})
