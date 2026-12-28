@@ -2,7 +2,7 @@
 import { mdiChevronDown } from '@mdi/js'
 import { computed, ref } from 'vue'
 import { mergeGate } from '../../shared/rules.ts'
-import type { MergeMethod, PrDetail } from '../../shared/schema.ts'
+import type { MergeMethod, PrDetail, UpdateMethod } from '../../shared/schema.ts'
 import { api, type ApiFailure } from '../api.ts'
 import { changesUrl } from '../links.ts'
 import type { Run } from '../useDetail.ts'
@@ -33,6 +33,15 @@ const method = computed(() => {
   const allowed = props.detail.mergeMethods
   return picked.value && allowed.includes(picked.value) ? picked.value : (allowed[0] ?? 'MERGE')
 })
+const UPDATES: Record<UpdateMethod, { name: string; choice: string }> = {
+  MERGE: { name: 'Update branch', choice: 'Update with merge commit' },
+  REBASE: { name: 'Rebase branch', choice: 'Update with rebase' },
+}
+const updateMethod = ref<UpdateMethod>('MERGE')
+const updateBranch = () => {
+  const { repo, number, headOid } = props.detail
+  return props.run('branch', () => api.updateBranch(repo, number, { method: updateMethod.value, headOid }))
+}
 const merging = ref(false)
 /** What the user opened. The modal keeps updating, so newer commits must be pointed out before merging. */
 const seen = ref(pick(props.detail))
@@ -117,6 +126,28 @@ const act = (name: 'close' | 'reopen') =>
 
     <template #actions>
       <span v-if="detail.state === 'OPEN' && !gate.allowed" class="text-medium-emphasis">{{ gate.reason }}</span>
+      <div v-if="detail.state === 'OPEN' && detail.mergeState === 'BEHIND'" class="d-flex align-center">
+        <v-btn variant="tonal" :disabled="!!pending" :loading="pending === 'branch'" @click="updateBranch">
+          {{ UPDATES[updateMethod].name }}
+        </v-btn>
+        <v-menu>
+          <template #activator="{ props: activator }">
+            <v-btn
+              v-bind="activator"
+              :icon="mdiChevronDown"
+              :disabled="!!pending"
+              size="small"
+              variant="text"
+              aria-label="Choose update method"
+            />
+          </template>
+          <v-list>
+            <v-list-item v-for="(u, m) in UPDATES" :key="m" :data-update="m" @click="updateMethod = m">
+              {{ u.choice }}
+            </v-list-item>
+          </v-list>
+        </v-menu>
+      </div>
       <v-spacer />
       <template v-if="detail.state === 'OPEN'">
         <v-btn :disabled="!!pending" :loading="pending === 'close'" @click="act('close')">Close PR</v-btn>

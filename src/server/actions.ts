@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { mergeGate } from '../shared/rules.ts'
-import type { ApiError, ChangeBody, CloseBody, Detail, EditBody, ItemKind, MergeBody } from '../shared/schema.ts'
+import type { ApiError, ChangeBody, CloseBody, Detail, EditBody, ItemKind, MergeBody, UpdateBranchBody } from '../shared/schema.ts'
 import { type GitHub, GitHubError } from './github.ts'
 import { fetchIssueDetail, fetchPrDetail } from './queries.ts'
 import type { Sync } from './sync.ts'
@@ -19,6 +19,7 @@ export interface Actions {
   body(repo: string, number: number, body: EditBody): Promise<Detail>
   close(repo: string, number: number, body: CloseBody): Promise<Detail>
   reopen(repo: string, number: number, kind: ItemKind): Promise<Detail>
+  updateBranch(repo: string, number: number, body: UpdateBranchBody): Promise<Detail>
   merge(repo: string, number: number, body: MergeBody): Promise<Detail>
 }
 
@@ -33,6 +34,7 @@ const INPUT_TYPES = {
   reopenIssue: 'ReopenIssueInput',
   closePullRequest: 'ClosePullRequestInput',
   reopenPullRequest: 'ReopenPullRequestInput',
+  updatePullRequestBranch: 'UpdatePullRequestBranchInput',
   mergePullRequest: 'MergePullRequestInput',
 } as const
 
@@ -122,6 +124,15 @@ export function createActions({ gh, org, sync }: { gh: GitHub; org: string; sync
       change(repo, number, kind, id =>
         kind === 'pr' ? mutate('reopenPullRequest', { pullRequestId: id }) : mutate('reopenIssue', { issueId: id }),
       ),
+
+    updateBranch: (repo, number, { method, headOid }) =>
+      change(repo, number, 'pr', async (id, current) => {
+        // A rebase rewrites the branch, so it must be the one the user saw.
+        if (current.kind !== 'pr' || current.headOid !== headOid) {
+          throw new ActionError({ code: 'head_moved', message: 'The branch changed since you opened this.' })
+        }
+        await mutate('updatePullRequestBranch', { pullRequestId: id, expectedHeadOid: headOid, updateMethod: method })
+      }),
 
     async merge(repo, number, { method, headOid, baseRef, commitCount }) {
       const pr = await fetchPrDetail(gh, org, repo, number)

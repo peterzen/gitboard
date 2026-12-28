@@ -74,6 +74,17 @@ test('merge from the modal', async ({ page, server }) => {
   expect(server.fake.mutations.map(m => m.name)).toEqual(['mergePullRequest'])
 })
 
+test('an outdated branch can be rebased', async ({ page, server }) => {
+  server.fake.addPr('api', { number: 412, mergeStateStatus: 'BEHIND' })
+  await page.goto(`${server.url}/#/api/pr/412`)
+  await page.getByRole('button', { name: 'Choose update method' }).click()
+  await page.getByText('Update with rebase').click()
+  await page.getByRole('button', { name: 'Rebase branch' }).click()
+  await expect(page.getByRole('button', { name: 'Rebase branch' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Squash and merge' })).toBeEnabled()
+  expect(server.fake.mutations.map(m => m.input.updateMethod)).toEqual(['REBASE'])
+})
+
 test('a cancelled tag edit is forgotten, and a saved one is applied', async ({ page, server }) => {
   server.fake.repos.get('api')!.labels = [{ id: 'L1', name: 'bug', color: 'd73a4a' }]
   server.fake.addIssue('api', { number: 88 })

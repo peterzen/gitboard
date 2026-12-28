@@ -12,6 +12,7 @@ import {
   ReopenBody,
   SelectBody,
   type ServerMessage,
+  UpdateBranchBody,
 } from '../shared/schema.ts'
 import { ActionError, createActions } from './actions.ts'
 import type { Board } from './board.ts'
@@ -108,6 +109,9 @@ export function createApi(deps: { config: Config; gh: GitHub; board: Board; sync
   )
   app.post('/api/items/:repo/:number/reopen', async c =>
     c.json(await actions.reopen(...itemOf(c), ReopenBody.parse(await json(c)).kind)),
+  )
+  app.post('/api/items/:repo/:number/branch', async c =>
+    c.json(await actions.updateBranch(...itemOf(c), UpdateBranchBody.parse(await json(c)))),
   )
   app.post('/api/items/:repo/:number/merge', async c =>
     c.json(await actions.merge(...itemOf(c), MergeBody.parse(await json(c)))),

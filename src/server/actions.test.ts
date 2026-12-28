@@ -77,6 +77,20 @@ it('closes and reopens a PR, and reopens an issue', async () => {
   await issue('reopen')
   expect(names()).toEqual(['closePullRequest', 'reopenPullRequest', 'reopenIssue'])
 })
+it.each(['MERGE', 'REBASE'])('updates a branch by %s', async method => {
+  rawPr().mergeStateStatus = 'BEHIND'
+  const res = await s.post('/api/items/api/412/branch', { method, headOid: 'abc' })
+  expect(s.fake.mutations).toEqual([
+    { name: 'updatePullRequestBranch', input: { pullRequestId: 'PR_412', expectedHeadOid: 'abc', updateMethod: method } },
+  ])
+  expect(await res.json()).toMatchObject({ headOid: 'updated', mergeState: 'CLEAN' })
+})
+it('refuses to update a branch that moved', async () => {
+  const res = await s.post('/api/items/api/412/branch', { method: 'REBASE', headOid: 'old' })
+  expect(res.status).toBe(409)
+  expect(await res.json()).toMatchObject({ code: 'head_moved' })
+  expect(names()).toEqual([])
+})
 it('merges the commit the user saw', async () => {
   const res = await merge()
   expect(input()).toEqual({ pullRequestId: 'PR_412', expectedHeadOid: 'abc', mergeMethod: 'SQUASH' })

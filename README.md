@@ -1,6 +1,6 @@
 # gitboard
 
-A one-page, near-real-time view of pull requests and issues across selected repos in one GitHub organization. You can edit descriptions, set tags and assignees, close and reopen items, and merge pull requests.
+A one-page, near-real-time view of pull requests and issues across selected repos in one GitHub organization. You can edit descriptions, set tags and assignees, close and reopen items, and update and merge pull requests.
 
 > **There is no login.** Anyone who can open the dashboard can act on GitHub as the owner of the token. Run it only on a network you trust, and never expose the dashboard port to the internet.
 

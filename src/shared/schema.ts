@@ -190,6 +190,13 @@ export const MergeBody = z.object({
 })
 export type MergeBody = z.infer<typeof MergeBody>
 
+export const UpdateMethod = z.enum(['MERGE', 'REBASE'])
+export type UpdateMethod = z.infer<typeof UpdateMethod>
+
+/** Brings a PR's branch up to date with its base. headOid is the commit the user was looking at. */
+export const UpdateBranchBody = z.object({ method: UpdateMethod, headOid: z.string() })
+export type UpdateBranchBody = z.infer<typeof UpdateBranchBody>
+
 export const ApiError = z.object({
   code: z.enum(['head_moved', 'body_changed', 'blocked', 'rejected', 'not_found', 'unavailable']),
   message: z.string(),
