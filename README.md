@@ -59,6 +59,23 @@ npm start
 
 Open http://localhost:4000 and choose repos from the Repos menu.
 
+## Run with Docker
+
+`compose.yaml` runs gitboard together with a Cloudflare tunnel for webhooks. Fill in `.env` as above, and choose a tunnel there with `COMPOSE_PROFILES`:
+
+| Value | Public address |
+|---|---|
+| `quick` | Temporary, no Cloudflare account needed. Find it with `docker compose logs tunnel-quick`. It changes whenever the tunnel restarts, and then the GitHub App's webhook URL needs updating |
+| `named` | Permanent. Create a tunnel in Cloudflare's dashboard, put its token in `TUNNEL_TOKEN`, and point its public hostname at `http://gitboard:4001` |
+
+```sh
+docker compose up -d --build
+```
+
+- Only the dashboard port is published, at `HOST` and `PORT` from `.env`. To reach it from other machines, set `HOST` to this machine's internal address rather than `0.0.0.0`.
+- Never point the tunnel at port 4000: that is the dashboard, which has no login.
+- `WEBHOOK_PORT` and `DATA_DIR` are fixed inside the container. The repo selection is kept in a Docker volume.
+
 ## How it stays current
 
 - **Webhooks** say which item changed. The server then asks GitHub for that item, so a delivery's own contents are never shown.

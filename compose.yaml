@@ -1,0 +1,55 @@
+# Settings come from .env. COMPOSE_PROFILES there chooses the tunnel: "quick" or "named".
+services:
+  gitboard:
+    build: .
+    init: true
+    restart: unless-stopped
+    environment:
+      GITHUB_TOKEN: ${GITHUB_TOKEN:?Set GITHUB_TOKEN in .env}
+      GITHUB_ORG: ${GITHUB_ORG:?Set GITHUB_ORG in .env}
+      GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:?Set GITHUB_WEBHOOK_SECRET in .env}
+      GITHUB_API_URL: ${GITHUB_API_URL:-}
+      REFRESH_SECONDS: ${REFRESH_SECONDS:-}
+      # Fixed inside the container. HOST and PORT from .env apply to the published port below.
+      HOST: 0.0.0.0
+      PORT: 4000
+      WEBHOOK_PORT: 4001
+      DATA_DIR: /data
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-},${HOST:-}
+    ports:
+      # The dashboard has no login, so keep HOST on loopback; Caddy serves it over HTTPS.
+      - "${HOST:-127.0.0.1}:${PORT:-4000}:4000"
+      # Webhooks, reached through public-proxy. Accepts only signed deliveries.
+      - "4001:4001"
+    volumes:
+      - data:/data
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:4000/"]
+      interval: 30s
+      start_period: 30s
+      start_interval: 1s
+
+  # A temporary public address, printed in its log. It changes with every restart.
+  tunnel-quick:
+    profiles: [quick]
+    image: cloudflare/cloudflared:2026.12.2
+    command: tunnel --no-autoupdate --url http://gitboard:4001
+    restart: unless-stopped
+    depends_on:
+      gitboard: { condition: service_healthy }
+
+  # A permanent address. In Cloudflare, point the tunnel's public hostname at http://gitboard:4001.
+  tunnel-named:
+    profiles: [named]
+    image: cloudflare/cloudflared:2026.12.2
+    command: tunnel --no-autoupdate run
+    restart: unless-stopped
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    depends_on:
+      gitboard: { condition: service_healthy }
+
+volumes:
+  data:
