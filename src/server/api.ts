@@ -19,7 +19,7 @@ import { ActionError, createActions } from './actions.ts'
 import type { Board } from './board.ts'
 import type { Config } from './config.ts'
 import { type GitHub, GitHubError } from './github.ts'
-import { fetchPickers, listOrgRepos } from './queries.ts'
+import { fetchClosed, fetchPickers, listOrgRepos } from './queries.ts'
 import { saveSelection } from './selection.ts'
 import type { Sync } from './sync.ts'
 
@@ -92,6 +92,12 @@ export function createApi(deps: { config: Config; gh: GitHub; board: Board; sync
     [repoOf(c), z.coerce.number().int().positive().parse(c.req.param('number'))] as const
 
   app.get('/api/pickers/:repo', async c => c.json(await fetchPickers(gh, config.org, repoOf(c))))
+
+  app.get('/api/closed/:repo', async c =>
+    c.json(
+      await fetchClosed(gh, config.org, repoOf(c), ItemKind.parse(c.req.query('kind')), c.req.query('after') ?? null),
+    ),
+  )
 
   app.get('/api/items/:repo/:number', async c =>
     c.json(await actions.detail(...itemOf(c), ItemKind.parse(c.req.query('kind')))),

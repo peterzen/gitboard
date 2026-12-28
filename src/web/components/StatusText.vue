@@ -16,7 +16,11 @@ const STATUS: Record<PrStatus, { text: string; color: string }> = {
   checking: { text: '◌ checking', color: 'text-medium-emphasis' },
   blocked: { text: '✗ blocked', color: 'text-error' },
 }
-const status = computed(() => STATUS[prStatus(props.pr)])
+const DONE = {
+  MERGED: { text: '✓ merged', color: 'text-purple' },
+  CLOSED: { text: '✗ closed', color: 'text-medium-emphasis' },
+}
+const status = computed(() => (props.pr.state === 'OPEN' ? STATUS[prStatus(props.pr)] : DONE[props.pr.state]))
 </script>
 
 <template>

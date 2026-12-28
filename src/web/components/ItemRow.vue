@@ -15,9 +15,13 @@ const now = useNow(60_000)
     <span class="text-medium-emphasis text-no-wrap">
       <template v-if="!detailed">{{ item.kind === 'pr' ? 'PR ' : 'ISS ' }}</template>#{{ item.number }}
     </span>
-    <a class="title" :href="hashFor({ repo: item.repo, view: item.kind, number: item.number })" :title="item.title">{{
-      item.title
-    }}</a>
+    <a
+      class="title"
+      :class="{ done: item.state !== 'OPEN' }"
+      :href="hashFor({ repo: item.repo, view: item.kind, number: item.number })"
+      :title="item.title"
+      >{{ item.title }}</a
+    >
     <template v-if="detailed">
       <span class="text-medium-emphasis text-no-wrap">@{{ item.author }}</span>
       <span class="text-medium-emphasis text-no-wrap">{{ age(item.updatedAt, now) }}</span>
@@ -62,6 +66,9 @@ const now = useNow(60_000)
   white-space: nowrap;
   color: inherit;
   text-decoration: none;
+}
+.done {
+  text-decoration: line-through;
 }
 /* The title's link covers the whole row. */
 .title::after {

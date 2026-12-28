@@ -204,6 +204,20 @@ test('the caret expands a card to 15 of each, and back', async ({ page, server }
   await expect(rows).toHaveCount(6)
 })
 
+test('View all shows closed and merged items', async ({ page, server }) => {
+  server.fake.addPr('api', { number: 5, title: 'Shipped', state: 'MERGED' })
+  server.fake.addIssue('api', { number: 6, title: 'Solved', state: 'CLOSED' })
+  await page.goto(`${server.url}/#/api/all`)
+  const dialog = page.getByRole('dialog')
+  await page.getByRole('button', { name: 'Closed' }).click()
+  await expect(dialog).toContainText('Shipped')
+  await expect(dialog).toContainText('merged')
+  await expect(dialog.getByRole('link', { name: 'Shipped' })).toHaveCSS('text-decoration-line', 'line-through')
+  await page.getByRole('tab', { name: 'Issues 1' }).click()
+  await dialog.getByRole('link', { name: 'Solved' }).click()
+  await expect(page.getByRole('button', { name: 'Reopen' })).toBeVisible()
+})
+
 test('changing repos updates the board', async ({ page, server }) => {
   server.fake.addRepo('web')
   await ready(page, server.url)

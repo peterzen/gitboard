@@ -38,7 +38,7 @@ it('returns item details and picker options', async () => {
     assignable: [{ id: 'U1', login: 'ana' }],
   })
 })
-it.each(['/api/items/web/1?kind=pr', '/api/pickers/web', '/api/items/api/999?kind=issue'])(
+it.each(['/api/items/web/1?kind=pr', '/api/closed/web?kind=pr', '/api/pickers/web', '/api/items/api/999?kind=issue'])(
   'answers 404 for %s',
   async path => {
     const res = await fetch(s.url + path)

@@ -142,7 +142,7 @@ api                                                        GitHub ↗   ✕
 #409  Bump deps      @bot   1d    ✓ ready to merge                    ↗
 ```
 
-Open items only. Search covers title, number and author **[call]**.
+Shows open items, with a switch to closed and merged ones, whose titles are crossed out. Those are fetched on demand, 50 at a time, most recently updated first. Search covers title, number and author **[call]**, and for closed items only those loaded so far, which the page says.
 
 ### PR detail
 

@@ -1,10 +1,12 @@
 import { z } from 'zod'
 import {
   type Check,
+  type ClosedPage,
   type Comment,
   type FeedEvent,
   Issue,
   type IssueDetail,
+  type ItemKind,
   Label,
   MergeMethod,
   Pr,
@@ -287,6 +289,47 @@ export async function fetchRepo(
     }
   }
   return { prs: [...prs.values()], issues: [...issues.values()], events: [...events.values()].sort(byTime) }
+}
+
+// ---- Closed items ----
+
+const CLOSED_PAGE = 50
+
+/** One page of closed items. The board holds only open ones, so these are fetched when asked for. */
+export async function fetchClosed(
+  gh: GitHub,
+  org: string,
+  repo: string,
+  kind: ItemKind,
+  after: string | null,
+): Promise<ClosedPage> {
+  const total = { totalCount: z.number() }
+  const list = (field: string, states: string, fields: string) => `(
+      $org: String!, $repo: String!, $after: String
+    ) {
+      repository(owner: $org, name: $repo, followRenames: false) {
+        list: ${field}(first: ${CLOSED_PAGE}, after: $after, states: ${states}, orderBy: { field: UPDATED_AT, direction: DESC }) {
+          totalCount nodes { ...${fields} } ${PAGE_INFO}
+        }
+      }
+    }`
+  const toPage = <N>(
+    l: { totalCount: number; nodes: (N | null)[] | null; pageInfo: { hasNextPage: boolean; endCursor: string | null } },
+    map: (n: N) => Pr | Issue,
+  ): ClosedPage => ({
+    items: (l.nodes ?? []).filter(n => n !== null).map(n => map(n as N)),
+    total: l.totalCount,
+    next: l.pageInfo.hasNextPage ? l.pageInfo.endCursor : null,
+  })
+  const variables = { org, repo, after }
+  if (kind === 'pr') {
+    const schema = z.object({ repository: z.object({ list: page(PrNode).extend(total) }) })
+    const query = `query ClosedPrs${list('pullRequests', '[CLOSED, MERGED]', 'PrFields')} ${PR_FIELDS}`
+    return toPage((await gh.query(schema, query, variables)).repository.list, n => toPr(repo, n))
+  }
+  const schema = z.object({ repository: z.object({ list: page(IssueNode).extend(total) }) })
+  const query = `query ClosedIssues${list('issues', 'CLOSED', 'IssueFields')} ${ISSUE_FIELDS}`
+  return toPage((await gh.query(schema, query, variables)).repository.list, n => toIssue(repo, n))
 }
 
 // ---- One item ----

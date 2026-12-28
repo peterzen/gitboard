@@ -163,6 +163,14 @@ export type SelectBody = z.infer<typeof SelectBody>
 export const Pickers = z.object({ labels: z.array(Label), assignable: z.array(User) })
 export type Pickers = z.infer<typeof Pickers>
 
+/** Closed and merged items, most recently updated first. `next` loads the following page. */
+export const ClosedPage = z.object({
+  items: z.array(z.discriminatedUnion('kind', [Pr, Issue])),
+  total: z.number(),
+  next: z.string().nullable(),
+})
+export type ClosedPage = z.infer<typeof ClosedPage>
+
 /** IDs to add and remove, so that nobody else's change is overwritten. */
 export const ChangeBody = z.object({ kind: ItemKind, add: z.array(z.string()), remove: z.array(z.string()) })
 export type ChangeBody = z.infer<typeof ChangeBody>

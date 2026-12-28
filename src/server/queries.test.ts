@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { type FakeGitHub, startFakeGitHub } from '../../test/fake-github.ts'
 import { createGitHub, type GitHub } from './github.ts'
-import { fetchIssueDetail, fetchItem, fetchPickers, fetchPrDetail, fetchRepo, listOrgRepos } from './queries.ts'
+import { fetchClosed, fetchIssueDetail, fetchItem, fetchPickers, fetchPrDetail, fetchRepo, listOrgRepos } from './queries.ts'
 
 const token = 'ghp_very_secret'
 const at = (minute: number, second = 0) => new Date(Date.UTC(2026, 0, 1, 12, minute, second)).toISOString()
@@ -63,6 +63,21 @@ it('loads every page of open PRs, issues and recent events', async () => {
   expect(prs).toHaveLength(120)
   expect(issues).toHaveLength(60)
   expect(events).toHaveLength(180)
+})
+
+it('pages through closed and merged PRs, latest first', async () => {
+  for (let n = 1; n <= 59; n++) fake.addPr('api', { number: n, state: 'CLOSED', createdAt: at(n) })
+  fake.addPr('api', { number: 60, state: 'MERGED', createdAt: at(0), updatedAt: at(60) })
+  fake.addPr('api', { number: 61 })
+  fake.addIssue('api', { number: 62, state: 'CLOSED' })
+  const first = await fetchClosed(gh, 'o', 'api', 'pr', null)
+  expect(first.total).toBe(60)
+  expect(first.items).toHaveLength(50)
+  expect(first.items[0]).toMatchObject({ kind: 'pr', number: 60, state: 'MERGED' })
+  const second = await fetchClosed(gh, 'o', 'api', 'pr', first.next)
+  expect(second.items).toHaveLength(10)
+  expect(second.next).toBeNull()
+  expect((await fetchClosed(gh, 'o', 'api', 'issue', null)).items.map(i => i.number)).toEqual([62])
 })
 
 it('needs one request for a small repo', async () => {

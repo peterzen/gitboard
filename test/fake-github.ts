@@ -86,6 +86,11 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
         }
         return { repository: r }
       }
+      case 'ClosedPrs':
+      case 'ClosedIssues': {
+        const closed = recent.filter(i => i.state !== 'OPEN' && isPr(i) === (operation === 'ClosedPrs'))
+        return { repository: { list: { totalCount: closed.length, ...paged(closed, 50, v.after) } } }
+      }
       case 'Item':
         return repo!.items.has(v.number) ? { repository: { issueOrPullRequest: repo!.items.get(v.number) } } : null
       case 'PrDetail':

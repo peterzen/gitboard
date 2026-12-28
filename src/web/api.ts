@@ -3,6 +3,7 @@ import {
   ApiError,
   type ChangeBody,
   type CloseBody,
+  ClosedPage,
   Detail,
   type DraftBody,
   type EditBody,
@@ -70,6 +71,10 @@ export const api = {
   },
   detail: (repo: string, number: number, kind: ItemKind) =>
     request(Detail, 'GET', `${item(repo, number)}?kind=${kind}`),
+  closed: (repo: string, kind: ItemKind, after: string | null) => {
+    const query = new URLSearchParams({ kind, ...(after !== null && { after }) })
+    return request(ClosedPage, 'GET', `/closed/${encodeURIComponent(repo)}?${query}`)
+  },
   pickers: (repo: string) => request(Pickers, 'GET', `/pickers/${encodeURIComponent(repo)}`),
   labels: (repo: string, number: number, body: ChangeBody) => act(repo, number, 'labels', body),
   assignees: (repo: string, number: number, body: ChangeBody) => act(repo, number, 'assignees', body),

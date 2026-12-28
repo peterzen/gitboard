@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { VSelect } from 'vuetify/components/VSelect'
-import { beforeEach, expect, it } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import { makeIssue, makePr } from '../../../test/items.ts'
 import { mountWithVuetify, settle } from '../../../test/mount.ts'
 import type { RepoState } from '../../shared/schema.ts'
+import { api, ApiFailure } from '../api.ts'
 import ViewAllModal from './ViewAllModal.vue'
 
 const bug = { id: 'L1', name: 'bug', color: 'd73a4a' }
@@ -18,7 +19,10 @@ const repo: RepoState = {
   error: null,
   loaded: true,
 }
-beforeEach(() => void (document.body.innerHTML = ''))
+beforeEach(() => {
+  vi.restoreAllMocks()
+  document.body.innerHTML = ''
+})
 
 const rows = () => [...document.querySelectorAll('[data-item]')].map(r => Number(r.getAttribute('data-item')))
 async function open(props = {}) {
@@ -69,6 +73,40 @@ it('switches to issues', async () => {
   tab.click()
   await settle()
   expect(rows()).toEqual([88])
+})
+const press = async (label: string) => {
+  ;[...document.querySelectorAll<HTMLElement>('button')].find(b => b.textContent!.trim() === label)!.click()
+  await settle()
+}
+it('fetches closed items only when asked, and loads more', async () => {
+  const closed = vi.spyOn(api, 'closed').mockImplementation(async (_, kind, after) => {
+    if (kind === 'issue') return { items: [makeIssue({ number: 70, state: 'CLOSED' })], total: 1, next: null }
+    return after === null
+      ? { items: [makePr({ number: 300, state: 'MERGED' })], total: 2, next: 'c1' }
+      : { items: [makePr({ number: 300, state: 'MERGED' }), makePr({ number: 200, state: 'CLOSED' })], total: 2, next: null }
+  })
+  await open()
+  expect(closed).not.toHaveBeenCalled()
+  await press('Closed')
+  expect(rows()).toEqual([300])
+  expect(document.body.textContent).toMatch(/PRs 2[\s\S]*Issues 1[\s\S]*✓ merged/)
+  await press('Load more')
+  expect(closed).toHaveBeenLastCalledWith('api', 'pr', 'c1')
+  expect(rows()).toEqual([300, 200])
+  expect(document.body.textContent).toContain('✗ closed')
+  await press('Issues 1')
+  expect(rows()).toEqual([70])
+  await press('Open')
+  expect(rows()).toEqual([88])
+})
+it('says why closed items could not load, and tries again', async () => {
+  vi.spyOn(api, 'closed').mockRejectedValue(new ApiFailure({ code: 'unavailable', message: 'GitHub is down' }))
+  await open()
+  await press('Closed')
+  expect(document.body.textContent).toContain('GitHub is down')
+  vi.spyOn(api, 'closed').mockResolvedValue({ items: [makePr({ number: 300, state: 'MERGED' })], total: 1, next: null })
+  await press('Try again')
+  expect(rows()).toEqual([300])
 })
 it('explains a repo that is not on the board', async () => {
   await open({ repo: undefined })
