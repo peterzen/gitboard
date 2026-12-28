@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { mdiPencil } from '@mdi/js'
 import { computed, ref, watch } from 'vue'
+import DetailField from './DetailField.vue'
 
 interface Option {
   id: string
@@ -52,56 +53,51 @@ async function submit() {
 </script>
 
 <template>
-  <div class="field">
-    <span class="text-medium-emphasis">{{ title }}</span>
+  <DetailField :label="title">
+    <template #action>
+      <v-menu v-model="open" :close-on-content-click="false" persistent location="bottom end">
+        <template #activator="{ props: activator }">
+          <v-btn
+            v-bind="activator"
+            :icon="mdiPencil"
+            :disabled="disabled && !open"
+            :aria-label="`Edit ${title.toLowerCase()}`"
+            size="x-small"
+            variant="text"
+          />
+        </template>
+        <v-card width="280" max-height="420" class="d-flex flex-column">
+          <v-alert v-if="error" type="error" density="compact" :text="error" />
+          <v-progress-linear v-if="loading" indeterminate />
+          <v-text-field v-model="search" label="Search" density="compact" hide-details class="ma-3 flex-grow-0" />
+          <div class="overflow-y-auto px-3">
+            <v-checkbox
+              v-for="o in shown"
+              :key="o.id"
+              :model-value="isChecked(o.id)"
+              :label="o.name"
+              :aria-label="o.name"
+              density="compact"
+              hide-details
+              @update:model-value="draft.set(o.id, !!$event)"
+            />
+            <p v-if="!loading && !error && !shown.length" class="text-medium-emphasis">Nothing found</p>
+          </div>
+          <v-card-actions>
+            <v-spacer />
+            <v-btn @click="open = false">Cancel</v-btn>
+            <v-btn color="primary" :disabled="disabled" @click="submit">Save</v-btn>
+          </v-card-actions>
+        </v-card>
+      </v-menu>
+    </template>
     <div class="values">
       <slot><span class="text-medium-emphasis">none</span></slot>
     </div>
-    <v-menu v-model="open" :close-on-content-click="false" persistent location="bottom end">
-      <template #activator="{ props: activator }">
-        <v-btn
-          v-bind="activator"
-          :icon="mdiPencil"
-          :disabled="disabled && !open"
-          :aria-label="`Edit ${title.toLowerCase()}`"
-          size="x-small"
-          variant="text"
-        />
-      </template>
-      <v-card width="280" max-height="420" class="d-flex flex-column">
-        <v-alert v-if="error" type="error" density="compact" :text="error" />
-        <v-progress-linear v-if="loading" indeterminate />
-        <v-text-field v-model="search" label="Search" density="compact" hide-details class="ma-3 flex-grow-0" />
-        <div class="overflow-y-auto px-3">
-          <v-checkbox
-            v-for="o in shown"
-            :key="o.id"
-            :model-value="isChecked(o.id)"
-            :label="o.name"
-            :aria-label="o.name"
-            density="compact"
-            hide-details
-            @update:model-value="draft.set(o.id, !!$event)"
-          />
-          <p v-if="!loading && !error && !shown.length" class="text-medium-emphasis">Nothing found</p>
-        </div>
-        <v-card-actions>
-          <v-spacer />
-          <v-btn @click="open = false">Cancel</v-btn>
-          <v-btn color="primary" :disabled="disabled" @click="submit">Save</v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-menu>
-  </div>
+  </DetailField>
 </template>
 
 <style scoped>
-.field {
-  display: grid;
-  grid-template-columns: 84px 1fr auto;
-  align-items: center;
-  gap: 8px;
-}
 .values {
   display: flex;
   flex-wrap: wrap;

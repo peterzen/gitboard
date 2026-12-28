@@ -6,6 +6,7 @@ import { hashFor } from '../useModalRoute.ts'
 import BodyField from './BodyField.vue'
 import CloseMenu from './CloseMenu.vue'
 import CommentList from './CommentList.vue'
+import DetailField from './DetailField.vue'
 import ItemLayout from './ItemLayout.vue'
 import ItemPickers from './ItemPickers.vue'
 
@@ -25,12 +26,11 @@ const reopen = () => props.run('reopen', () => api.reopen(props.detail.repo, pro
     </template>
     <template #side>
       <ItemPickers :detail="detail" :pending="pending" :run="run" />
-      <div v-if="detail.linkedPrs.length">
-        <span class="text-medium-emphasis">Linked PR </span>
+      <DetailField v-if="detail.linkedPrs.length" label="Linked PR">
         <a v-for="n in detail.linkedPrs" :key="n" :href="hashFor({ repo: detail.repo, view: 'pr', number: n })" class="mr-2"
           >#{{ n }}</a
         >
-      </div>
+      </DetailField>
     </template>
     <template #actions>
       <v-spacer />

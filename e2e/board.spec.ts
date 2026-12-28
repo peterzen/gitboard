@@ -127,6 +127,23 @@ test('a description can be edited, and Esc keeps a changed draft', async ({ page
   expect(server.fake.mutations).toEqual([{ name: 'updateIssue', input: { id: 'ISSUE_88', body: 'New **words**' } }])
 })
 
+test('the side list stays in view, and comes first on a narrow screen', async ({ page, server }) => {
+  const body = 'A long line\n\n'.repeat(100)
+  server.fake.addPr('api', { number: 412, body })
+  server.fake.addIssue('api', { number: 88, body })
+  for (const [path, label] of [['issue/88', 'Tags'], ['pr/412', 'Checks']] as const) {
+    await page.setViewportSize({ width: 1280, height: 720 })
+    await page.goto(`${server.url}/#/api/${path}`)
+    const side = page.getByRole('complementary').getByText(label, { exact: true })
+    await page.getByText('Nothing yet').scrollIntoViewIfNeeded()
+    await expect(page.getByText('Nothing yet')).toBeInViewport()
+    await expect(side).toBeInViewport()
+    await page.setViewportSize({ width: 600, height: 720 })
+    const description = page.getByRole('heading', { name: 'Description' })
+    expect((await side.boundingBox())!.y).toBeLessThan((await description.boundingBox())!.y)
+  }
+})
+
 test('a modal link opens directly and Esc closes it', async ({ page, server }) => {
   server.fake.addIssue('api', { number: 88, title: 'Login loops' })
   await page.goto(`${server.url}/#/api/issue/88`)

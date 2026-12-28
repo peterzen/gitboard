@@ -26,7 +26,11 @@ defineProps<{ tone?: 'success' | 'warning' | undefined }>()
 .warning {
   background: rgba(var(--v-theme-warning), 0.16);
 }
+/* Stays in view while a long description or discussion scrolls. */
 aside {
+  position: sticky;
+  top: 0;
+  align-self: start;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -34,6 +38,10 @@ aside {
 @media (max-width: 799px) {
   .layout {
     grid-template-columns: 1fr;
+  }
+  aside {
+    position: static;
+    order: -1;
   }
 }
 </style>

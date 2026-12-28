@@ -204,6 +204,7 @@ Tag picker shown open. Tags are the repo's existing GitHub labels.
 
 ### Shared modal behavior
 
+- The side list (tags, assignees and, for PRs, checks, reviews and conflicts) stays in view while the rest scrolls. On narrow screens it comes first. Each label sits above its value.
 - Closed issues and closed, unmerged PRs show **Reopen**.
 - Edits apply to the latest state: send labels and assignees as additions and removals, never as a full replacement, so someone else's change is not overwritten.
 - Descriptions are edited as Markdown source. A save is refused if the description changed on GitHub since editing started, until the user has seen the new text and chosen to replace it.

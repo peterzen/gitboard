@@ -9,6 +9,7 @@ import type { Run } from '../useDetail.ts'
 import { hashFor } from '../useModalRoute.ts'
 import BodyField from './BodyField.vue'
 import CommentList from './CommentList.vue'
+import DetailField from './DetailField.vue'
 import ItemLayout from './ItemLayout.vue'
 import ItemPickers from './ItemPickers.vue'
 import MergeDialog, { type SeenPr } from './MergeDialog.vue'
@@ -105,20 +106,19 @@ const act = (name: 'close' | 'reopen') =>
     </template>
 
     <template #side>
-      <div>
-        <span class="label">Checks</span> {{ checks }}
+      <DetailField label="Checks">
+        {{ checks }}
         <div v-for="c in unfinished" :key="c.name">
           {{ c.state === 'failed' ? '✗' : '◌' }}
           <a v-if="c.url" :href="c.url" target="_blank" rel="noopener noreferrer">{{ c.name }} ↗</a>
           <template v-else>{{ c.name }}</template>
           <span v-if="!c.required" class="text-medium-emphasis"> (optional)</span>
         </div>
-      </div>
-      <div><span class="label">Reviews</span> {{ reviews }}</div>
-      <div><span class="label">Conflicts</span> {{ conflicts }}</div>
+      </DetailField>
+      <DetailField label="Reviews">{{ reviews }}</DetailField>
+      <DetailField label="Conflicts">{{ conflicts }}</DetailField>
       <ItemPickers :detail="detail" :pending="pending" :run="run" />
-      <div v-if="detail.linkedIssues.length">
-        <span class="label">Issue</span>
+      <DetailField v-if="detail.linkedIssues.length" label="Issue">
         <a
           v-for="n in detail.linkedIssues"
           :key="n"
@@ -126,7 +126,7 @@ const act = (name: 'close' | 'reopen') =>
           class="mr-2"
           >#{{ n }}</a
         >
-      </div>
+      </DetailField>
     </template>
 
     <template #actions>
@@ -204,12 +204,3 @@ const act = (name: 'close' | 'reopen') =>
     @close="merging = false"
   />
 </template>
-
-<style scoped>
-.label {
-  display: inline-block;
-  width: 84px;
-  margin-right: 8px;
-  opacity: 0.7;
-}
-</style>
