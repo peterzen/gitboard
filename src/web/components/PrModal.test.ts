@@ -67,6 +67,18 @@ it('updates an outdated branch, by merge unless rebase is picked', async () => {
   await click('Rebase branch')
   expect(update).toHaveBeenLastCalledWith('api', 412, { method: 'REBASE', headOid: makePrDetail().headOid })
 })
+it.each<[Partial<PrDetail>, string | undefined]>([
+  [{}, 'success'],
+  [{ mergeState: 'BEHIND' }, 'warning'],
+  [{ mergeable: 'CONFLICTING' }, 'warning'],
+  [{ isDraft: true }, 'warning'],
+  [{ mergeState: 'UNKNOWN' }, undefined],
+  [{ state: 'MERGED' }, undefined],
+  [{ state: 'CLOSED' }, undefined],
+])('tints the actions of %j as %s', (o, tone) => {
+  modal(o)
+  expect(document.querySelector<HTMLElement>('.v-card-actions')!.dataset.tone).toBe(tone)
+})
 it('offers no branch update when up to date', () => {
   modal()
   expect(button('Update branch')).toBeUndefined()

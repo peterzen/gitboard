@@ -49,6 +49,11 @@ function pick({ headOid, baseRef, commitCount }: PrDetail): SeenPr {
   return { headOid, baseRef, commitCount }
 }
 const gate = computed(() => mergeGate(props.detail))
+/** No color while GitHub is still checking, or once the PR is closed. */
+const tone = computed(() => {
+  if (props.detail.state !== 'OPEN' || props.detail.mergeState === 'UNKNOWN') return undefined
+  return gate.value.allowed ? 'success' : 'warning'
+})
 
 const count = (state: string) => props.detail.checkRuns.filter(c => c.state === state).length
 const checks = computed(() => {
@@ -77,7 +82,7 @@ const act = (name: 'close' | 'reopen') =>
 </script>
 
 <template>
-  <ItemLayout>
+  <ItemLayout :tone="tone">
     <template #main>
       <p class="mb-2">{{ detail.headRef }} → {{ detail.baseRef }}</p>
       <p class="mb-4">

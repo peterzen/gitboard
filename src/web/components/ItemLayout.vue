@@ -1,10 +1,14 @@
+<script setup lang="ts">
+defineProps<{ tone?: 'success' | 'warning' | undefined }>()
+</script>
+
 <template>
   <v-card-text class="layout">
     <div class="main"><slot name="main" /></div>
     <aside><slot name="side" /></aside>
   </v-card-text>
   <v-divider />
-  <v-card-actions class="flex-wrap px-4"><slot name="actions" /></v-card-actions>
+  <v-card-actions class="flex-wrap px-4" :class="tone" :data-tone="tone"><slot name="actions" /></v-card-actions>
 </template>
 
 <style scoped>
@@ -15,6 +19,12 @@
 }
 .main {
   min-width: 0;
+}
+.success {
+  background: rgba(var(--v-theme-success), 0.16);
+}
+.warning {
+  background: rgba(var(--v-theme-warning), 0.16);
 }
 aside {
   display: flex;
