@@ -119,6 +119,8 @@ export const RepoState = z.object({
   prs: z.array(Pr),
   issues: z.array(Issue),
   error: z.string().nullable(),
+  /** False until the first load succeeds. */
+  loaded: z.boolean(),
 })
 export type RepoState = z.infer<typeof RepoState>
 

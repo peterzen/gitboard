@@ -1,0 +1,176 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { type FakeGitHub, startFakeGitHub } from '../../test/fake-github.ts'
+import { type Board, createBoard } from './board.ts'
+import { createGitHub } from './github.ts'
+import { createSync, nextDelayMs, type Sync } from './sync.ts'
+
+const HOUR = 3_600_000
+let fake: FakeGitHub
+let board: Board
+let sync: Sync
+
+const feed = () => board.snapshot().feed
+const health = () => board.snapshot().health
+const repo = (name: string) => board.snapshot().repos.find(r => r.name === name)!
+const later = (ms: number) => new Date(Date.now() + ms).toISOString()
+const requests = (operation: string) => fake.requests.filter(r => r === operation).length
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  fake = await startFakeGitHub()
+  fake.addRepo('api')
+  board = createBoard('o')
+  sync = createSync({ gh: createGitHub({ token: 't', apiUrl: fake.url }), board, org: 'o' })
+  await sync.setRepos(['api'])
+  fake.requests.length = 0
+})
+afterEach(async () => {
+  sync.stop()
+  vi.useRealTimers()
+  await fake.close()
+})
+
+it.each([
+  [{ cost: 40, remaining: 5000, msToReset: HOUR }, 60_000],
+  [{ cost: 40, remaining: 5000, msToReset: -5_000 }, 60_000],
+  [{ cost: 100, remaining: 1000, msToReset: HOUR }, 720_000],
+  [{ cost: 100, remaining: 0, msToReset: 600_000 }, 600_000],
+  [{ cost: 100, remaining: 0, msToReset: -1 }, 60_000],
+])('paces refreshes: %j', (a, ms) => expect(nextDelayMs(a)).toBe(ms))
+
+it('loads a repo with the last 24 hours of events', async () => {
+  fake.addRepo('web')
+  fake.addIssue('web', { number: 1, createdAt: later(-23 * HOUR) })
+  fake.addIssue('web', { number: 2, createdAt: later(-25 * HOUR), updatedAt: later(-HOUR) })
+  await sync.setRepos(['api', 'web'])
+  expect(repo('web').issues.map(i => i.number).sort()).toEqual([1, 2])
+  expect(feed().map(e => e.number)).toEqual([1])
+})
+it('shows a repo as loading until its first load finishes', async () => {
+  fake.addRepo('web')
+  const held = fake.hold('RepoBoard')
+  const adding = sync.setRepos(['api', 'web'])
+  await held.reached
+  expect(repo('web').loaded).toBe(false)
+  held.release()
+  await adding
+  expect(repo('web').loaded).toBe(true)
+})
+it('finds an event no webhook announced', async () => {
+  fake.addIssue('api', { number: 9 })
+  await sync.refreshAll()
+  expect(feed()[0]).toMatchObject({ number: 9, action: 'opened' })
+})
+it('shows one feed line when both webhook and refresh see an event', async () => {
+  fake.addIssue('api', { number: 9 })
+  await sync.syncItem('api', 9)
+  await sync.refreshAll()
+  expect(feed().filter(e => e.number === 9)).toHaveLength(1)
+})
+it('removes an item that is gone', async () => {
+  fake.addIssue('api', { number: 9 })
+  await sync.syncItem('api', 9)
+  fake.repos.get('api')!.items.delete(9)
+  await sync.syncItem('api', 9)
+  expect(repo('api').issues).toEqual([])
+})
+it('keeps updating other repos when one is gone', async () => {
+  await sync.setRepos(['old', 'api'])
+  fake.addIssue('api', { number: 9 })
+  await sync.refreshAll()
+  expect(repo('old').error).toMatch(/not found/i)
+  expect(repo('api').issues).toHaveLength(1)
+  expect(health().state).toBe('live')
+})
+it.each(['auth', 'network', 'rate_limit'] as const)('reports a global %s error and recovers', async kind => {
+  fake.failNext(kind)
+  await sync.refreshAll()
+  expect(health()).toMatchObject({ state: 'disconnected', reason: expect.any(String) })
+  await sync.refreshAll()
+  expect(health()).toMatchObject({ state: 'live', reason: null })
+})
+it('goes quiet after a missed event, then live on the next webhook', async () => {
+  sync.noteWebhook('api')
+  vi.setSystemTime(Date.now() + 20_000)
+  fake.addIssue('api', { number: 10 })
+  await sync.refreshAll()
+  expect(health().state).toBe('live')
+  await vi.advanceTimersByTimeAsync(15_000)
+  expect(health()).toMatchObject({ state: 'quiet', reason: 'Webhooks quiet, refreshing every 60s' })
+  sync.noteWebhook('api')
+  expect(health()).toMatchObject({ state: 'live', reason: null })
+})
+it('stays live when a late webhook arrives in time', async () => {
+  sync.noteWebhook('api')
+  vi.setSystemTime(Date.now() + 20_000)
+  fake.addIssue('api', { number: 10 })
+  await sync.refreshAll()
+  await vi.advanceTimersByTimeAsync(10_000)
+  sync.noteWebhook('api')
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(health().state).toBe('live')
+})
+it('stays live when the webhook beat the refresh', async () => {
+  sync.noteWebhook('api')
+  vi.setSystemTime(Date.now() + 20_000)
+  fake.addIssue('api', { number: 10 })
+  sync.noteWebhook('api')
+  await sync.refreshAll()
+  await vi.advanceTimersByTimeAsync(15_000)
+  expect(health().state).toBe('live')
+})
+it('never goes quiet for a repo that has sent no webhook', async () => {
+  fake.addIssue('api', { number: 10 })
+  await sync.refreshAll()
+  await vi.advanceTimersByTimeAsync(15_000)
+  expect(health().state).toBe('live')
+})
+it('collapses a burst for one item into two queries', async () => {
+  fake.addIssue('api', { number: 9 })
+  await Promise.all(Array.from({ length: 10 }, () => sync.syncItem('api', 9)))
+  expect(requests('Item')).toBe(2)
+})
+it('does not add old events when an old issue changes', async () => {
+  fake.addIssue('api', { number: 1, createdAt: later(-48 * HOUR), updatedAt: later(0) })
+  await sync.syncItem('api', 1)
+  expect(repo('api').issues).toHaveLength(1)
+  expect(feed()).toEqual([])
+})
+it('does not bring back a repo removed mid-refresh', async () => {
+  const held = fake.hold('RepoBoard')
+  const running = sync.refreshAll()
+  await held.reached
+  await sync.setRepos([])
+  held.release()
+  await running
+  expect(board.snapshot().repos).toEqual([])
+})
+it('keeps an item update that lands during a refresh', async () => {
+  fake.addIssue('api', { number: 9 })
+  await sync.refreshAll()
+  const held = fake.hold('RepoBoard')
+  const running = sync.refreshAll()
+  await held.reached // the refresh now holds the old title
+  fake.repos.get('api')!.items.get(9)!.title = 'Renamed'
+  await sync.syncItem('api', 9)
+  held.release()
+  await running
+  expect(repo('api').issues[0]!.title).toBe('Renamed')
+})
+it('refreshes on its own after start, and not after stop', async () => {
+  sync.start()
+  await vi.advanceTimersByTimeAsync(59_000)
+  expect(requests('RepoBoard')).toBe(0)
+  await vi.advanceTimersByTimeAsync(1_000)
+  await vi.waitFor(() => expect(requests('RepoBoard')).toBe(1))
+  sync.stop()
+  await vi.advanceTimersByTimeAsync(HOUR)
+  expect(requests('RepoBoard')).toBe(1)
+})
+it('sends nothing for items while rate limited', async () => {
+  fake.failNext('rate_limit')
+  await sync.refreshAll()
+  fake.requests.length = 0
+  await sync.syncItem('api', 9)
+  expect(fake.requests).toEqual([])
+})

@@ -62,7 +62,13 @@ it('keeps items when a repo errors, and clears the error on the next load', () =
 })
 it('shows a repo that has never loaded', () => {
   board.setRepoError('old', 'Not found')
-  expect(repo('old')).toEqual({ name: 'old', prs: [], issues: [], error: 'Not found' })
+  expect(repo('old')).toEqual({ name: 'old', prs: [], issues: [], error: 'Not found', loaded: false })
+})
+it('shows an added repo as loading, and leaves a known one alone', () => {
+  board.addRepo('web')
+  expect(repo('web')!.loaded).toBe(false)
+  board.addRepo('api')
+  expect(repo('api')).toMatchObject({ loaded: true, issues: [issue] })
 })
 it('publishes nothing when nothing changed', () => {
   board.setRepo('api', [pr], [issue])

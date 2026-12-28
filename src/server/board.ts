@@ -6,6 +6,8 @@ const FEED_LIMIT = 500
 /** Everything the page shows, held in memory. Tells subscribers what changed. */
 export interface Board {
   snapshot(): Snapshot
+  /** Shows a repo before its first load. */
+  addRepo(name: string): void
   /** Replaces the repo's open items and clears its error. */
   setRepo(name: string, prs: Pr[], issues: Issue[]): void
   /** Keeps the last known items. */
@@ -55,12 +57,16 @@ export function createBoard(org: string): Board {
     snapshot,
     removeItem,
 
+    addRepo(name) {
+      if (!repos.has(name)) put({ name, prs: [], issues: [], error: null, loaded: false })
+    },
+
     setRepo(name, prs, issues) {
-      put({ name, prs: newestFirst(prs), issues: newestFirst(issues), error: null })
+      put({ name, prs: newestFirst(prs), issues: newestFirst(issues), error: null, loaded: true })
     },
 
     setRepoError(name, error) {
-      put({ ...(repos.get(name) ?? { name, prs: [], issues: [] }), error })
+      put({ ...(repos.get(name) ?? { name, prs: [], issues: [], loaded: false }), error })
     },
 
     removeRepo(name) {
