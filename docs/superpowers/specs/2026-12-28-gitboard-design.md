@@ -67,7 +67,7 @@ GitHub GraphQL/REST <--.env token-- TypeScript server (in-memory state)
 
 1. **Startup:** GraphQL loads open PRs and issues for the selected repos and the last 24 hours of feed events.
 2. **Webhook:** verify the signature, reply within 10 seconds, ignore repeated `X-GitHub-Delivery` IDs and unselected repos, add the feed event, then re-query the affected PR or issue. Re-querying makes out-of-order delivery harmless and supplies the overall check status and review decision, which the documented payloads do not include.
-3. **Refresh:** every 60 seconds, re-query all selected repos and correct any drift. Missed events found this way are added to the feed with GitHub's timestamps. Slow down when remaining API quota is low.
+3. **Refresh:** every 60 seconds by default (`REFRESH_SECONDS`), re-query all selected repos and correct any drift. Missed events found this way are added to the feed with GitHub's timestamps. Slow down when remaining API quota is low.
 4. **Push:** changes go to the page over SSE. On reconnect the page receives a full snapshot.
 
 Feed events are deduplicated by repo, item, kind and GitHub timestamp, so a webhook and a refresh never produce two lines for one event. Check events that carry no PR reference (as with forks) are matched by head commit SHA.
@@ -90,6 +90,8 @@ Sized for up to about 20 selected repos **[call]**. Queries paginate, so larger 
 | `GITHUB_ORG` | The org |
 | `GITHUB_WEBHOOK_SECRET` | Verifies webhook signatures |
 | `PORT`, `HOST` | Dashboard listener |
+| `ALLOWED_HOSTS` | Names the dashboard may be opened by; defaults to local only |
+| `REFRESH_SECONDS` | Backup refresh interval; default 60, minimum 10 |
 | `WEBHOOK_PORT` | Separate listener serving only `/webhook` |
 
 `.env` is git-ignored; an `.env.example` is committed. The server refuses to start, with a clear message, if a required value is missing.
