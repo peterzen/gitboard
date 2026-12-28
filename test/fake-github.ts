@@ -150,6 +150,11 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
     } else if (name === 'updatePullRequestBranch') {
       item.headRefOid = 'updated'
       item.mergeStateStatus = 'CLEAN'
+    } else if (name === 'enablePullRequestAutoMerge' || name === 'disablePullRequestAutoMerge') {
+      const on = name === 'enablePullRequestAutoMerge'
+      item.autoMergeRequest = on ? { mergeMethod: input.mergeMethod, enabledBy: { login: 'me' } } : null
+      item.viewerCanEnableAutoMerge = !on
+      item.viewerCanDisableAutoMerge = on
     } else if (name === 'mergePullRequest') {
       item.state = 'MERGED'
       record('MergedEvent')
@@ -293,6 +298,9 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
         latestOpinionatedReviews: { nodes: [] },
         closingIssuesReferences: { nodes: [] },
         mergeQueue: null,
+        autoMergeRequest: null,
+        viewerCanEnableAutoMerge: false,
+        viewerCanDisableAutoMerge: false,
       }),
     addIssue: (repo, partial) =>
       add(repo, 'Issue', partial, {

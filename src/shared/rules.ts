@@ -34,6 +34,21 @@ export function mergeGate(pr: PrDetail): MergeGate {
   }
 }
 
+export const NO_AUTO_MERGE = "Auto-merge isn't available for this PR now"
+
+/** Whether to offer auto-merge: only while something keeps the PR from being merged right away. */
+export function canAutoMerge(pr: PrDetail): boolean {
+  return (
+    pr.state === 'OPEN' &&
+    pr.canEnableAutoMerge &&
+    pr.autoMerge === null &&
+    !pr.mergeQueue &&
+    pr.mergeState !== 'UNKNOWN' &&
+    pr.mergeMethods.length > 0 &&
+    !mergeGate(pr).allowed
+  )
+}
+
 function refusal(pr: PrDetail): string | null {
   if (pr.state !== 'OPEN') return 'This pull request is not open'
   if (pr.mergeQueue) return 'This repo uses a merge queue; merge on GitHub'

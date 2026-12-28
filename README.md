@@ -1,6 +1,6 @@
 # gitboard
 
-A one-page, near-real-time view of pull requests and issues across selected repos in one GitHub organization. You can comment, edit descriptions, set tags and assignees, close and reopen items, and update, merge, and change the draft status of pull requests.
+A one-page, near-real-time view of pull requests and issues across selected repos in one GitHub organization. You can comment, edit descriptions, set tags and assignees, close and reopen items, and update, merge, auto-merge, and change the draft status of pull requests.
 
 > **There is no login.** Anyone who can open the dashboard can act on GitHub as the owner of the token. Run it only on a network you trust, and never expose the dashboard port to the internet.
 
@@ -88,6 +88,10 @@ docker compose up -d --build
 | live | Connected, with no sign of missed webhooks |
 | webhooks quiet | A refresh found something no webhook announced. Check the app's recent deliveries on GitHub |
 | disconnected | GitHub or the gitboard server can't be reached. Hover for the reason |
+
+## Auto-merge
+
+While something keeps a pull request from being merged, such as a running check or a missing review, Merge is replaced by "Enable auto-merge" if GitHub allows it for that PR. This needs "Allow auto-merge" in the repo's settings. Repos with a merge queue aren't covered. Once it's on, you can cancel it in the same place.
 
 ## New activity
 

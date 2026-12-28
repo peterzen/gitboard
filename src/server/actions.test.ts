@@ -182,3 +182,38 @@ it('updates the board after an action', async () => {
   expect(m).toMatchObject({ events: expect.arrayContaining([expect.objectContaining({ number: 88 })]) })
   stream.close()
 })
+
+const autoMerge = (body: object = {}) =>
+  s.post('/api/items/api/412/auto-merge', { enabled: true, method: 'SQUASH', headOid: 'abc', baseRef: 'main', commitCount: 1, ...body })
+const waiting = () => Object.assign(rawPr(), { mergeStateStatus: 'BLOCKED', viewerCanEnableAutoMerge: true })
+it('turns auto-merge on for the commit the user saw, and off again', async () => {
+  waiting()
+  expect(await (await autoMerge()).json()).toMatchObject({
+    state: 'OPEN',
+    autoMerge: { method: 'SQUASH', enabledBy: 'me' },
+    canDisableAutoMerge: true,
+  })
+  const off = await s.post('/api/items/api/412/auto-merge', { enabled: false })
+  expect(await off.json()).toMatchObject({ autoMerge: null, canEnableAutoMerge: true })
+  expect(s.fake.mutations).toEqual([
+    { name: 'enablePullRequestAutoMerge', input: { pullRequestId: 'PR_412', expectedHeadOid: 'abc', mergeMethod: 'SQUASH' } },
+    { name: 'disablePullRequestAutoMerge', input: { pullRequestId: 'PR_412' } },
+  ])
+})
+it.each([
+  [{ headOid: 'old' }, 'head_moved'],
+  [{ baseRef: 'release' }, 'head_moved'],
+  [{ method: 'REBASE' }, 'blocked'],
+])('refuses auto-merge for %j', async (body, code) => {
+  waiting()
+  s.fake.repos.get('api')!.settings.rebaseMergeAllowed = false
+  const res = await autoMerge(body)
+  expect(res.status).toBe(409)
+  expect((await res.json()).code).toBe(code)
+  expect(names()).toEqual([])
+})
+it('refuses auto-merge when it is not available', async () => {
+  const res = await autoMerge() // can be merged right away
+  expect(await res.json()).toMatchObject({ code: 'blocked', message: "Auto-merge isn't available for this PR now" })
+  expect(names()).toEqual([])
+})

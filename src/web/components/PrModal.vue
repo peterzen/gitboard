@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { mergeGate } from '../../shared/rules.ts'
+import { canAutoMerge, mergeGate } from '../../shared/rules.ts'
 import type { MergeMethod, PrDetail, UpdateMethod } from '../../shared/schema.ts'
 import { api, type ApiFailure } from '../api.ts'
 import { changesUrl } from '../links.ts'
@@ -31,6 +31,10 @@ const METHODS: Record<MergeMethod, string> = {
   SQUASH: 'Squash and merge',
   REBASE: 'Rebase and merge',
 }
+const AUTO: Record<MergeMethod, string> = { MERGE: 'merge commit', SQUASH: 'squash', REBASE: 'rebase' }
+const autoName = (m: MergeMethod) => `Enable auto-merge (${AUTO[m]})`
+/** Auto-merge takes the place of a merge that isn't possible yet. */
+const auto = computed(() => canAutoMerge(props.detail))
 const picked = ref<MergeMethod | null>(null)
 const method = computed({
   get: () => {
@@ -41,7 +45,7 @@ const method = computed({
 })
 const methods = computed(() => {
   const allowed = props.detail.mergeMethods
-  return (allowed.length ? allowed : [method.value]).map(m => ({ value: m, label: METHODS[m] }))
+  return (allowed.length ? allowed : [method.value]).map(m => ({ value: m, label: auto.value ? autoName(m) : METHODS[m] }))
 })
 const UPDATES: { value: UpdateMethod; label: string; choice: string }[] = [
   { value: 'MERGE', label: 'Update branch', choice: 'Update with merge commit' },
@@ -52,7 +56,10 @@ const updateBranch = () => {
   const { repo, number, headOid } = props.detail
   return props.run('branch', () => api.updateBranch(repo, number, { method: updateMethod.value, headOid }))
 }
-const merging = ref(false)
+/** Decided when the dialog opens, so that confirming never does something else than the title says. */
+const merging = ref<'now' | 'auto' | null>(null)
+const cancelAutoMerge = () =>
+  props.run('auto-merge', () => api.autoMerge(props.detail.repo, props.detail.number, { enabled: false }))
 /** What the user opened. The modal keeps updating, so newer commits must be pointed out before merging. */
 const seen = ref(pick(props.detail))
 function pick({ headOid, baseRef, commitCount }: PrDetail): SeenPr {
@@ -161,6 +168,9 @@ function changeStatus() {
 
     <template #actions>
       <span v-if="detail.state === 'OPEN' && !gate.allowed" class="text-medium-emphasis">{{ gate.reason }}</span>
+      <span v-if="detail.state === 'OPEN' && detail.autoMerge">
+        Auto-merge ({{ AUTO[detail.autoMerge.method] }}) turned on by @{{ detail.autoMerge.enabledBy }}
+      </span>
       <SplitButton
         v-if="detail.state === 'OPEN' && detail.mergeState === 'BEHIND'"
         v-model="updateMethod"
@@ -180,14 +190,23 @@ function changeStatus() {
           :loading="pending === 'close' || pending === 'draft'"
           @run="changeStatus"
         />
+        <v-btn
+          v-if="detail.autoMerge && detail.canDisableAutoMerge"
+          variant="tonal"
+          :disabled="!!pending"
+          :loading="pending === 'auto-merge'"
+          @click="cancelAutoMerge"
+          >Cancel auto-merge</v-btn
+        >
         <SplitButton
+          v-if="gate.allowed || !detail.autoMerge"
           v-model="method"
           :options="methods"
           menu-label="Choose merge method"
           color="primary"
           variant="flat"
-          :disabled="!gate.allowed || !!pending"
-          @run="merging = true"
+          :disabled="!(gate.allowed || auto) || !!pending"
+          @run="merging = auto ? 'auto' : 'now'"
         />
       </template>
       <v-btn
@@ -205,14 +224,15 @@ function changeStatus() {
     :seen="seen"
     :detail="detail"
     :method="method"
-    :method-name="METHODS[method]"
+    :method-name="merging === 'auto' ? `${autoName(method)} for` : METHODS[method]"
+    :auto="merging === 'auto'"
     :org="org"
     :pending="pending"
     :error="error"
     :run="run"
     :reload="reload"
     @refreshed="seen = pick(detail)"
-    @close="merging = false"
+    @close="merging = null"
   />
 </template>
 

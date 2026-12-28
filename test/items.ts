@@ -53,6 +53,9 @@ export const makePrDetail = (o: Partial<PrDetail> = {}): PrDetail => ({
   linkedIssues: [],
   mergeMethods: ['SQUASH'],
   mergeQueue: false,
+  autoMerge: null,
+  canEnableAutoMerge: false,
+  canDisableAutoMerge: false,
   ...o,
 })
 

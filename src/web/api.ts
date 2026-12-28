@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import {
   ApiError,
+  type AutoMergeBody,
   type ChangeBody,
   type CloseBody,
   ClosedPage,
@@ -92,4 +93,5 @@ export const api = {
   draft: (repo: string, number: number, body: DraftBody) => act(repo, number, 'draft', body),
   updateBranch: (repo: string, number: number, body: UpdateBranchBody) => act(repo, number, 'branch', body),
   merge: (repo: string, number: number, body: MergeBody) => act(repo, number, 'merge', body),
+  autoMerge: (repo: string, number: number, body: AutoMergeBody) => act(repo, number, 'auto-merge', body),
 }

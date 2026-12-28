@@ -74,6 +74,16 @@ test('merge from the modal', async ({ page, server }) => {
   expect(server.fake.mutations.map(m => m.name)).toEqual(['mergePullRequest'])
 })
 
+test('auto-merge can be turned on while checks run, and cancelled', async ({ page, server }) => {
+  server.fake.addPr('api', { number: 412, title: 'Fix auth', mergeStateStatus: 'BLOCKED', viewerCanEnableAutoMerge: true })
+  await page.goto(`${server.url}/#/api/pr/412`)
+  await page.getByRole('button', { name: 'Enable auto-merge (squash)' }).click()
+  await page.getByRole('button', { name: 'Confirm auto-merge' }).click()
+  await expect(page.getByText('Auto-merge (squash) turned on by @me')).toBeVisible()
+  await page.getByRole('button', { name: 'Cancel auto-merge' }).click()
+  await expect(page.getByRole('button', { name: 'Enable auto-merge (squash)' })).toBeVisible()
+})
+
 test('a picker opens with its search focused and the selected items first', async ({ page, server }) => {
   const repo = server.fake.repos.get('api')!
   repo.labels = ['auth', 'bug', 'ui'].map(name => ({ id: name, name, color: 'd73a4a' }))

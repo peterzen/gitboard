@@ -507,6 +507,9 @@ const PrDetailNode = PrNode.extend({
   latestOpinionatedReviews: nodes(z.object({ author: Actor, state: z.string() })).nullable(),
   closingIssuesReferences: Links.nullable(),
   mergeQueue: z.object({ id: z.string() }).nullable(),
+  autoMergeRequest: z.object({ mergeMethod: MergeMethod, enabledBy: Actor }).nullable(),
+  viewerCanEnableAutoMerge: z.boolean(),
+  viewerCanDisableAutoMerge: z.boolean(),
 })
 
 export async function fetchPrDetail(gh: GitHub, org: string, repo: string, number: number): Promise<PrDetail> {
@@ -541,6 +544,8 @@ export async function fetchPrDetail(gh: GitHub, org: string, repo: string, numbe
           latestOpinionatedReviews(first: 50) { nodes { author { login } state } }
           closingIssuesReferences(first: 20) { nodes { number repository { nameWithOwner } } }
           mergeQueue { id }
+          autoMergeRequest { mergeMethod enabledBy { login } }
+          viewerCanEnableAutoMerge viewerCanDisableAutoMerge
         }
       }
     }
@@ -577,6 +582,12 @@ export async function fetchPrDetail(gh: GitHub, org: string, repo: string, numbe
     linkedIssues: inRepo(n.closingIssuesReferences, org, repo),
     mergeMethods,
     mergeQueue: n.mergeQueue !== null,
+    autoMerge: n.autoMergeRequest && {
+      method: n.autoMergeRequest.mergeMethod,
+      enabledBy: login(n.autoMergeRequest.enabledBy),
+    },
+    canEnableAutoMerge: n.viewerCanEnableAutoMerge,
+    canDisableAutoMerge: n.viewerCanDisableAutoMerge,
   }
 }
 

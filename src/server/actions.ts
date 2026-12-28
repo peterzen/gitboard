@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { mergeGate } from '../shared/rules.ts'
-import type { ApiError, ChangeBody, CloseBody, CommentBody, Detail, DraftBody, EditBody, ItemKind, ItemReply, MergeBody, UpdateBranchBody } from '../shared/schema.ts'
+import { canAutoMerge, mergeGate, NO_AUTO_MERGE } from '../shared/rules.ts'
+import type { ApiError, AutoMergeBody, ChangeBody, CloseBody, CommentBody, Detail, DraftBody, EditBody, ItemKind, ItemReply, MergeBody, PrDetail, UpdateBranchBody } from '../shared/schema.ts'
 import { type GitHub, GitHubError } from './github.ts'
 import { fetchIssueDetail, fetchPrDetail } from './queries.ts'
 import type { Sync } from './sync.ts'
@@ -24,6 +24,7 @@ export interface Actions {
   draft(repo: string, number: number, body: DraftBody): Promise<ItemReply>
   updateBranch(repo: string, number: number, body: UpdateBranchBody): Promise<ItemReply>
   merge(repo: string, number: number, body: MergeBody): Promise<ItemReply>
+  autoMerge(repo: string, number: number, body: AutoMergeBody): Promise<ItemReply>
 }
 
 const INPUT_TYPES = {
@@ -42,6 +43,8 @@ const INPUT_TYPES = {
   markPullRequestReadyForReview: 'MarkPullRequestReadyForReviewInput',
   updatePullRequestBranch: 'UpdatePullRequestBranchInput',
   mergePullRequest: 'MergePullRequestInput',
+  enablePullRequestAutoMerge: 'EnablePullRequestAutoMergeInput',
+  disablePullRequestAutoMerge: 'DisablePullRequestAutoMergeInput',
 } as const
 
 export function createActions(deps: { gh: GitHub; org: string; sync: Sync; tracker: Tracker }): Actions {
@@ -170,35 +173,58 @@ export function createActions(deps: { gh: GitHub; org: string; sync: Sync; track
         await mutate('updatePullRequestBranch', { pullRequestId: id, expectedHeadOid: headOid, updateMethod: method })
       }),
 
-    async merge(repo, number, { method, headOid, baseRef, commitCount }) {
+    async merge(repo, number, body) {
       const pr = await fetchPrDetail(gh, org, repo, number)
-      if (pr.headOid !== headOid) {
-        throw new ActionError({
-          code: 'head_moved',
-          message: 'The branch changed since you opened this.',
-          newCommits: Math.max(0, pr.commitCount - commitCount),
-        })
-      }
-      // GitHub can retarget a PR by itself, such as when its base branch is deleted.
-      if (pr.baseRef !== baseRef) {
-        throw new ActionError({ code: 'head_moved', message: `This PR now targets ${pr.baseRef} instead of ${baseRef}.` })
-      }
+      checkSeen(pr, body)
       // Checked here, not only on the page: GitHub may let an admin's token skip branch rules.
       const gate = mergeGate(pr)
       if (!gate.allowed) throw new ActionError({ code: 'blocked', message: gate.reason! })
-      if (!pr.mergeMethods.includes(method)) {
-        throw new ActionError({ code: 'blocked', message: "This repo doesn't allow that merge method" })
+      checkMethod(pr, body)
+      return change(repo, number, 'pr', 'status', id =>
+        mutate('mergePullRequest', { pullRequestId: id, expectedHeadOid: body.headOid, mergeMethod: body.method }),
+      ).catch(explainMoved)
+    },
+
+    async autoMerge(repo, number, body) {
+      if (!body.enabled) {
+        return change(repo, number, 'pr', null, id => mutate('disablePullRequestAutoMerge', { pullRequestId: id }))
       }
-      try {
-        return await change(repo, number, 'pr', 'status', id =>
-          mutate('mergePullRequest', { pullRequestId: id, expectedHeadOid: headOid, mergeMethod: method }),
-        )
-      } catch (e) {
-        if (e instanceof GitHubError && /head branch was modified|expected head/i.test(e.message)) {
-          throw new ActionError({ code: 'head_moved', message: 'The branch changed since you opened this.' })
-        }
-        throw e
-      }
+      const pr = await fetchPrDetail(gh, org, repo, number)
+      checkSeen(pr, body)
+      if (!canAutoMerge(pr)) throw new ActionError({ code: 'blocked', message: NO_AUTO_MERGE })
+      checkMethod(pr, body)
+      return change(repo, number, 'pr', null, id =>
+        mutate('enablePullRequestAutoMerge', { pullRequestId: id, expectedHeadOid: body.headOid, mergeMethod: body.method }),
+      ).catch(explainMoved)
     },
   }
+}
+
+/** The PR must still be what the user was looking at. */
+function checkSeen(pr: PrDetail, { headOid, baseRef, commitCount }: MergeBody) {
+  if (pr.headOid !== headOid) {
+    throw new ActionError({
+      code: 'head_moved',
+      message: 'The branch changed since you opened this.',
+      newCommits: Math.max(0, pr.commitCount - commitCount),
+    })
+  }
+  // GitHub can retarget a PR by itself, such as when its base branch is deleted.
+  if (pr.baseRef !== baseRef) {
+    throw new ActionError({ code: 'head_moved', message: `This PR now targets ${pr.baseRef} instead of ${baseRef}.` })
+  }
+}
+
+function checkMethod(pr: PrDetail, { method }: MergeBody) {
+  if (!pr.mergeMethods.includes(method)) {
+    throw new ActionError({ code: 'blocked', message: "This repo doesn't allow that merge method" })
+  }
+}
+
+/** For commits that arrive after `checkSeen`, which GitHub itself refuses. */
+function explainMoved(e: unknown): never {
+  if (e instanceof GitHubError && /head branch was modified|expected head/i.test(e.message)) {
+    throw new ActionError({ code: 'head_moved', message: 'The branch changed since you opened this.' })
+  }
+  throw e
 }

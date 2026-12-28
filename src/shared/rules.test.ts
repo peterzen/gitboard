@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { makePrDetail } from '../../test/items.ts'
-import { mergeGate, needsAttention, prStatus } from './rules.ts'
+import { canAutoMerge, mergeGate, needsAttention, prStatus } from './rules.ts'
 import type { Check, PrDetail } from './schema.ts'
 
 const pr = makePrDetail
@@ -66,4 +66,19 @@ describe('mergeGate', () => {
   it('allows a clean PR', () => {
     expect(mergeGate(pr())).toEqual({ allowed: true, reason: null, warning: null })
   })
+})
+
+describe('canAutoMerge', () => {
+  const waiting = { mergeState: 'BLOCKED', canEnableAutoMerge: true } as const
+  it.each<[boolean, Partial<PrDetail>]>([
+    [true, {}],
+    [true, { mergeState: 'BEHIND' }],
+    [false, { canEnableAutoMerge: false }],
+    [false, { mergeState: 'CLEAN' }], // can be merged right away
+    [false, { mergeState: 'UNKNOWN' }], // may turn out to be
+    [false, { autoMerge: { method: 'SQUASH', enabledBy: 'ana' } }],
+    [false, { mergeQueue: true }],
+    [false, { mergeMethods: [] }],
+    [false, { state: 'CLOSED' }],
+  ])('is %s for %j', (expected, o) => expect(canAutoMerge(pr({ ...waiting, ...o }))).toBe(expected))
 })

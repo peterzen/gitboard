@@ -5,6 +5,7 @@ import { streamSSE } from 'hono/streaming'
 import { z } from 'zod'
 import {
   type ApiError,
+  AutoMergeBody,
   ChangeBody,
   CloseBody,
   CommentBody,
@@ -154,6 +155,9 @@ export function createApi(deps: { config: Config; gh: GitHub; board: Board; sync
   )
   app.post('/api/items/:repo/:number/merge', async c =>
     c.json(await actions.merge(...itemOf(c), MergeBody.parse(await json(c)))),
+  )
+  app.post('/api/items/:repo/:number/auto-merge', async c =>
+    c.json(await actions.autoMerge(...itemOf(c), AutoMergeBody.parse(await json(c)))),
   )
   app.all('/api/*', () => {
     throw notFound()

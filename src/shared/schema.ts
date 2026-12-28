@@ -91,6 +91,10 @@ export const PrDetail = Pr.extend({
   linkedIssues: z.array(z.number()),
   mergeMethods: z.array(MergeMethod),
   mergeQueue: z.boolean(),
+  /** Null while auto-merge is off. */
+  autoMerge: z.object({ method: MergeMethod, enabledBy: z.string() }).nullable(),
+  canEnableAutoMerge: z.boolean(),
+  canDisableAutoMerge: z.boolean(),
 })
 export type PrDetail = z.infer<typeof PrDetail>
 
@@ -228,6 +232,13 @@ export const MergeBody = z.object({
   commitCount: z.number().int(),
 })
 export type MergeBody = z.infer<typeof MergeBody>
+
+/** Turning auto-merge on needs the same proof as a merge of what the user was looking at. */
+export const AutoMergeBody = z.discriminatedUnion('enabled', [
+  MergeBody.extend({ enabled: z.literal(true) }),
+  z.object({ enabled: z.literal(false) }),
+])
+export type AutoMergeBody = z.infer<typeof AutoMergeBody>
 
 export const UpdateMethod = z.enum(['MERGE', 'REBASE'])
 export type UpdateMethod = z.infer<typeof UpdateMethod>

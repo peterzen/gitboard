@@ -214,3 +214,51 @@ it.each([
   expect(!!button('Reopen')).toBe(reopen)
   expect(!!button('Squash and merge')).toBe(close)
 })
+
+const waiting = { mergeState: 'BLOCKED', canEnableAutoMerge: true } as const
+it('offers auto-merge in place of merge while something blocks it', async () => {
+  const w = modal(waiting)
+  expect(button('Squash and merge')).toBeUndefined()
+  expect(button('Enable auto-merge (squash)')!.disabled).toBe(false)
+  await w.setProps({ detail: makePrDetail({ canEnableAutoMerge: true }) }) // no longer blocked
+  expect(button('Squash and merge')).toBeDefined()
+  expect(button('Enable auto-merge (squash)')).toBeUndefined()
+})
+it('confirms, then turns auto-merge on for the commit shown', async () => {
+  const autoMerge = vi.spyOn(api, 'autoMerge').mockResolvedValue(makeReply(makePrDetail()))
+  modal({ ...waiting, commitCount: 3 })
+  await click('Enable auto-merge (squash)')
+  expect(autoMerge).not.toHaveBeenCalled()
+  expect(text()).toMatch(/Enable auto-merge \(squash\) for #412 into main\?[\s\S]*commits pushed later/)
+  await click('Confirm auto-merge')
+  expect(autoMerge).toHaveBeenCalledExactlyOnceWith('api', 412, {
+    enabled: true,
+    method: 'SQUASH',
+    headOid: 'abc',
+    baseRef: 'main',
+    commitCount: 3,
+  })
+})
+it('stops turning on auto-merge when commits arrive, or it stops being available', async () => {
+  const w = modal(waiting)
+  await click('Enable auto-merge (squash)')
+  await w.setProps({ detail: makePrDetail() })
+  await settle()
+  expect(button('Confirm auto-merge')!.disabled).toBe(true)
+  expect(text()).toContain("Auto-merge isn't available for this PR now")
+  await w.setProps({ detail: makePrDetail({ ...waiting, headOid: 'def', commitCount: 2 }) })
+  await settle()
+  expect(text()).toContain('1 new commit since you opened this.')
+  expect(button('Confirm auto-merge')).toBeUndefined()
+})
+it('says when auto-merge is on, and cancels it', async () => {
+  const autoMerge = vi.spyOn(api, 'autoMerge').mockResolvedValue(makeReply(makePrDetail()))
+  const on = { mergeState: 'BLOCKED', autoMerge: { method: 'SQUASH', enabledBy: 'ana' } } as const
+  const w = modal({ ...on, canDisableAutoMerge: true })
+  expect(text()).toContain('Auto-merge (squash) turned on by @ana')
+  expect(button('Squash and merge')).toBeUndefined()
+  await click('Cancel auto-merge')
+  expect(autoMerge).toHaveBeenCalledExactlyOnceWith('api', 412, { enabled: false })
+  await w.setProps({ detail: makePrDetail(on) })
+  expect(button('Cancel auto-merge')).toBeUndefined()
+})
