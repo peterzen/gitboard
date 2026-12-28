@@ -1,0 +1,147 @@
+import { z } from 'zod'
+
+/** Repo names never include the org. Dates are ISO strings. */
+
+export const Label = z.object({ id: z.string(), name: z.string(), color: z.string() })
+export type Label = z.infer<typeof Label>
+
+export const User = z.object({ id: z.string(), login: z.string() })
+export type User = z.infer<typeof User>
+
+export const PrStatus = z.enum([
+  'draft',
+  'conflicts',
+  'failing',
+  'changes_requested',
+  'running',
+  'ready',
+  'review_needed',
+  'checking',
+  'blocked',
+])
+export type PrStatus = z.infer<typeof PrStatus>
+
+export const MergeMethod = z.enum(['MERGE', 'SQUASH', 'REBASE'])
+export type MergeMethod = z.infer<typeof MergeMethod>
+
+const itemFields = {
+  repo: z.string(),
+  number: z.number().int(),
+  title: z.string(),
+  author: z.string(),
+  updatedAt: z.string(),
+  createdAt: z.string(),
+  labels: z.array(Label),
+  assignees: z.array(User),
+}
+
+export const Pr = z.object({
+  kind: z.literal('pr'),
+  ...itemFields,
+  state: z.enum(['OPEN', 'CLOSED', 'MERGED']),
+  isDraft: z.boolean(),
+  headOid: z.string(),
+  mergeable: z.enum(['MERGEABLE', 'CONFLICTING', 'UNKNOWN']),
+  mergeState: z.enum(['DIRTY', 'UNKNOWN', 'BLOCKED', 'BEHIND', 'UNSTABLE', 'HAS_HOOKS', 'CLEAN']),
+  reviewDecision: z.enum(['CHANGES_REQUESTED', 'APPROVED', 'REVIEW_REQUIRED']).nullable(),
+  checks: z.enum(['EXPECTED', 'ERROR', 'FAILURE', 'PENDING', 'SUCCESS']).nullable(),
+})
+export type Pr = z.infer<typeof Pr>
+
+export const Issue = z.object({
+  kind: z.literal('issue'),
+  ...itemFields,
+  state: z.enum(['OPEN', 'CLOSED']),
+})
+export type Issue = z.infer<typeof Issue>
+
+export const Comment = z.object({
+  author: z.string(),
+  at: z.string(),
+  body: z.string(),
+  reviewState: z.string().nullable(),
+})
+export type Comment = z.infer<typeof Comment>
+
+export const Check = z.object({
+  name: z.string(),
+  state: z.enum(['ok', 'failed', 'running']),
+  url: z.string().nullable(),
+  required: z.boolean(),
+})
+export type Check = z.infer<typeof Check>
+
+export const PrDetail = Pr.extend({
+  id: z.string(),
+  body: z.string(),
+  headRef: z.string(),
+  baseRef: z.string(),
+  additions: z.number(),
+  deletions: z.number(),
+  changedFiles: z.number(),
+  commitCount: z.number(),
+  lastCommit: z.object({ oid: z.string(), headline: z.string(), at: z.string() }),
+  checkRuns: z.array(Check),
+  reviews: z.array(z.object({ author: z.string(), state: z.string() })),
+  comments: z.array(Comment),
+  linkedIssues: z.array(z.number()),
+  mergeMethods: z.array(MergeMethod),
+  mergeQueue: z.boolean(),
+})
+export type PrDetail = z.infer<typeof PrDetail>
+
+export const IssueDetail = Issue.extend({
+  id: z.string(),
+  body: z.string(),
+  comments: z.array(Comment),
+  linkedPrs: z.array(z.number()),
+})
+export type IssueDetail = z.infer<typeof IssueDetail>
+
+export const Detail = z.discriminatedUnion('kind', [PrDetail, IssueDetail])
+export type Detail = z.infer<typeof Detail>
+
+export const FeedEvent = z.object({
+  id: z.string(),
+  repo: z.string(),
+  kind: z.enum(['pr', 'issue']),
+  number: z.number(),
+  title: z.string(),
+  action: z.enum(['opened', 'closed', 'reopened', 'merged']),
+  actor: z.string(),
+  at: z.string(),
+})
+export type FeedEvent = z.infer<typeof FeedEvent>
+
+/** Holds open items only. */
+export const RepoState = z.object({
+  name: z.string(),
+  prs: z.array(Pr),
+  issues: z.array(Issue),
+  error: z.string().nullable(),
+})
+export type RepoState = z.infer<typeof RepoState>
+
+export const Health = z.object({
+  state: z.enum(['live', 'quiet', 'disconnected']),
+  reason: z.string().nullable(),
+  lastContactAt: z.string().nullable(),
+  quota: z.object({ remaining: z.number(), limit: z.number(), resetAt: z.string() }).nullable(),
+})
+export type Health = z.infer<typeof Health>
+
+export const Snapshot = z.object({
+  org: z.string(),
+  repos: z.array(RepoState),
+  feed: z.array(FeedEvent),
+  health: Health,
+})
+export type Snapshot = z.infer<typeof Snapshot>
+
+export const ServerMessage = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('snapshot'), snapshot: Snapshot }),
+  z.object({ type: z.literal('repo'), repo: RepoState }),
+  z.object({ type: z.literal('feed'), events: z.array(FeedEvent) }),
+  z.object({ type: z.literal('health'), health: Health }),
+])
+export type ServerMessage = z.infer<typeof ServerMessage>
