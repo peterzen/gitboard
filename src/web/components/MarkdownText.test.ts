@@ -25,4 +25,11 @@ it('opens links in a new tab, resolving GitHub paths', () => {
   expect(out.match(/target="_blank"/g)).toHaveLength(2)
   expect(out.match(/rel="noopener noreferrer"/g)).toHaveLength(2)
 })
+it('loads uploaded images through the server, and others directly', () => {
+  const id = '5814ad3c-0000-4000-8000-0123456789ab'
+  const upload = `https://github.com/user-attachments/assets/${id}`
+  expect(html(`![a](${upload})`)).toContain(`src="/api/attachments/${id}"`)
+  expect(html(`<img width="100" src="${upload}">`)).toContain(`src="/api/attachments/${id}"`)
+  expect(html('![a](https://example.com/a.png)')).toContain('src="https://example.com/a.png"')
+})
 it('says when there is no text', () => expect(html('  ')).toContain('No description'))

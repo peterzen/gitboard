@@ -46,6 +46,18 @@ it.each(['/api/items/web/1?kind=pr', '/api/closed/web?kind=pr', '/api/pickers/we
     expect((await res.json()).code).toBe('not_found')
   },
 )
+it('passes on uploaded images, and nothing else', async () => {
+  const [image, page, missing] = [1, 2, 3].map(n => `5814ad3c-0000-4000-8000-00000000000${n}`) as [string, string, string]
+  s.fake.attachments.set(image, { type: 'image/png', data: Buffer.from('png') })
+  s.fake.attachments.set(page, { type: 'text/html', data: Buffer.from('<script>') })
+  const res = await fetch(`${s.url}/api/attachments/${image}`)
+  expect(res.headers.get('content-type')).toBe('image/png')
+  expect(res.headers.get('x-content-type-options')).toBe('nosniff')
+  expect(await res.text()).toBe('png')
+  expect((await fetch(`${s.url}/api/attachments/${page}`)).status).toBe(404)
+  expect((await fetch(`${s.url}/api/attachments/${missing}`)).status).toBe(404)
+  expect((await fetch(`${s.url}/api/attachments/..%2F..%2Fsettings`)).status).toBe(400)
+})
 it('refuses actions on repos that are not selected', async () => {
   expect((await s.post('/api/items/web/1/reopen', { kind: 'issue' })).status).toBe(404)
 })

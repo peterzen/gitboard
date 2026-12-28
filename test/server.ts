@@ -26,6 +26,7 @@ export async function startTestServer(overrides: Partial<Config> = {}) {
     webhookPort: 0,
     allowedHosts: ['127.0.0.1', 'localhost'],
     apiUrl: fake.url,
+    webUrl: fake.url,
     dataDir,
     refreshMs: 60_000,
     ...overrides,

@@ -209,6 +209,7 @@ Tag picker shown open. Opening a picker focuses its search, and lists what is al
 - The side list (tags, assignees and, for PRs, checks, reviews and conflicts) stays in view while the rest scrolls. On narrow screens it comes first. Each label sits above its value.
 - Closed issues and closed, unmerged PRs show **Reopen**.
 - Edits apply to the latest state: send labels and assignees as additions and removals, never as a full replacement, so someone else's change is not overwritten.
+- Images uploaded to GitHub are fetched by the server with its token, because private repos hide them from the page. The page can ask only for an attachment ID, and only raster images are passed on.
 - Descriptions are edited as Markdown source. A save is refused if the description changed on GitHub since editing started, until the user has seen the new text and chosen to replace it.
 - The modal updates live without discarding a half-made edit.
 - Actions show pending, then success or GitHub's actual error. Nothing is shown as done before GitHub confirms it.

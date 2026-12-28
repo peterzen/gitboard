@@ -10,6 +10,8 @@ export interface Config {
   /** Names the dashboard may be opened by. Guards against DNS rebinding. */
   allowedHosts: string[]
   apiUrl: string
+  /** Where uploaded images are fetched from. */
+  webUrl: string
   dataDir: string
   refreshMs: number
 }
@@ -43,6 +45,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     throw new Error(`Invalid settings:\n${lines.join('\n')}`)
   }
   const e = parsed.data
+  const isGitHubCom = new URL(e.GITHUB_API_URL).hostname === 'api.github.com'
   const extra = e.ALLOWED_HOSTS.split(',').map(h => h.trim().toLowerCase()).filter(Boolean)
   return {
     token: e.GITHUB_TOKEN,
@@ -53,6 +56,8 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     webhookPort: e.WEBHOOK_PORT,
     allowedHosts: [...new Set(['localhost', '127.0.0.1', e.HOST.toLowerCase(), ...extra])],
     apiUrl: e.GITHUB_API_URL,
+    // The token must only ever go to the GitHub it belongs to.
+    webUrl: isGitHubCom ? 'https://github.com' : new URL(e.GITHUB_API_URL).origin,
     dataDir: e.DATA_DIR,
     refreshMs: e.REFRESH_SECONDS * 1000,
   }

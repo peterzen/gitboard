@@ -218,6 +218,21 @@ test('View all shows closed and merged items', async ({ page, server }) => {
   await expect(page.getByRole('button', { name: 'Reopen' })).toBeVisible()
 })
 
+test('uploaded images show in descriptions and comments', async ({ page, server }) => {
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+  const id = '5814ad3c-0000-4000-8000-000000000001'
+  server.fake.attachments.set(id, { type: 'image/png', data: Buffer.from(png, 'base64') })
+  const body = `![shot](https://github.com/user-attachments/assets/${id})`
+  const comment = { author: { login: 'ana' }, createdAt: new Date().toISOString(), body }
+  server.fake.addIssue('api', { number: 88, body, comments: { nodes: [comment] } })
+  await page.goto(`${server.url}/#/api/issue/88`)
+  const images = page.getByRole('img', { name: 'shot' })
+  await expect(images).toHaveCount(2)
+  await expect
+    .poll(() => images.evaluateAll(list => list.map(i => (i as HTMLImageElement).naturalWidth)))
+    .toEqual([1, 1])
+})
+
 test('changing repos updates the board', async ({ page, server }) => {
   server.fake.addRepo('web')
   await ready(page, server.url)

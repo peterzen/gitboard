@@ -30,6 +30,8 @@ export interface FakeGitHub {
   requests: string[]
   mutations: { name: string; input: Raw }[]
   afterMutation: (() => void) | null
+  /** Uploaded files, by ID. */
+  attachments: Map<string, { type: string; data: Buffer }>
   addRepo(name: string, partial?: Partial<FakeRepo>): FakeRepo
   addPr(repo: string, partial: Raw): Raw
   addIssue(repo: string, partial: Raw): Raw
@@ -48,6 +50,7 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
   const mutations: { name: string; input: Raw }[] = []
   const failures: Failure[] = []
   const holds: { operation: string; reach(): void; released: Promise<void> }[] = []
+  const attachments: FakeGitHub['attachments'] = new Map()
   let used = 0
 
   const now = () => new Date().toISOString()
@@ -147,6 +150,12 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
   }
 
   const server = createServer((req, res) => {
+    if (req.method === 'GET') {
+      const file = attachments.get(req.url!.replace('/user-attachments/assets/', ''))
+      // Like a private repo's attachments, hidden without a token.
+      if (!file || !req.headers.authorization) return void res.writeHead(404).end('Not Found')
+      return void res.writeHead(200, { 'content-type': file.type }).end(file.data)
+    }
     let text = ''
     req.on('data', chunk => (text += chunk))
     req.on('end', async () => {
@@ -223,6 +232,7 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
     repos,
     requests,
     mutations,
+    attachments,
     addRepo(name, partial = {}) {
       const repo: FakeRepo = {
         isArchived: false,
