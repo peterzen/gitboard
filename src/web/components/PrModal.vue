@@ -136,7 +136,7 @@ function changeStatus() {
       <DetailField label="Checks">
         {{ checks }}
         <div v-for="c in unfinished" :key="c.name">
-          {{ c.state === 'failed' ? '✗' : '◌' }}
+          <span class="dot" :class="c.state" role="img" :aria-label="c.state" :title="c.state" />
           <a v-if="c.url" :href="c.url" target="_blank" rel="noopener noreferrer">{{ c.name }} ↗</a>
           <template v-else>{{ c.name }}</template>
           <span v-if="!c.required" class="text-medium-emphasis"> (optional)</span>
@@ -212,3 +212,19 @@ function changeStatus() {
     @close="merging = false"
   />
 </template>
+
+<style scoped>
+.dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+  border-radius: 50%;
+}
+.failed {
+  background: rgb(var(--v-theme-error));
+}
+.running {
+  background: rgb(var(--v-theme-warning));
+}
+</style>

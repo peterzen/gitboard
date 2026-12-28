@@ -48,6 +48,10 @@ it('shows branches, checks, reviews, conflicts and the linked issue', () => {
   expect(text()).toMatch(/@sam approved/)
   expect(document.querySelector('a[href="#/api/issue/88"]')).not.toBeNull()
 })
+it('marks unfinished checks with a dot that names its state', () => {
+  modal({ checkRuns: [failed, { name: 'build', state: 'running', url: null, required: true }] })
+  expect([...document.querySelectorAll('.dot')].map(d => d.getAttribute('aria-label'))).toEqual(['failed', 'running'])
+})
 it('disables merge and says why', () => {
   modal({ mergeState: 'BLOCKED', checkRuns: [failed] })
   expect(button('Squash and merge')!.disabled).toBe(true)

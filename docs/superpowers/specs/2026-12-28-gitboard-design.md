@@ -180,6 +180,7 @@ If commits arrive first:
 - Merging follows GitHub's rules **[call]**: enabled whenever GitHub would accept a normal merge. A failing optional check shows a warning in the confirmation but does not block. An approval is needed only if the repo requires one.
 - When merging is blocked, the button is disabled and the reason is shown. Admin bypass of branch rules is not offered; use GitHub for that.
 - The merge request includes the head SHA and target branch as they were when the user opened the PR. If either changed since, even before the merge dialog was opened, merging stops until the user refreshes.
+- Unfinished checks are listed with a colored dot, as on GitHub: red for failed, amber for running.
 - The action bar is tinted green when the PR can merge and amber when it can't, with no tint while GitHub is checking or once the PR is closed.
 - A split button changes the PR's status: a draft offers Ready for review, then Close; any other open PR offers Close, then Convert to draft. As with the other split buttons, the menu only picks what the button does.
 - When the branch is out of date with its base, a split button beside the reason updates it with a merge commit (the default) or a rebase, as on GitHub. It is refused if the branch changed from the commit shown.
