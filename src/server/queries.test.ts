@@ -125,12 +125,16 @@ it('marks required checks and orders PR activity', async () => {
     ['sam', 'APPROVED'],
     ['ana', null],
   ])
-  expect(detail.mergeMethods).toEqual(['MERGE', 'SQUASH', 'REBASE'])
+  expect(detail.mergeMethods).toEqual(['SQUASH', 'MERGE', 'REBASE']) // the user's default first
   expect(detail.mergeQueue).toBe(false)
 })
 
-it('fetches an issue with its linked PRs', async () => {
-  fake.addIssue('api', { number: 88, body: 'Loops', closedByPullRequestsReferences: { nodes: [{ number: 412 }] } })
+it('fetches an issue with its linked PRs from the same repo', async () => {
+  const nodes = [
+    { number: 412, repository: { nameWithOwner: 'O/api' } },
+    { number: 7, repository: { nameWithOwner: 'o/web' } },
+  ]
+  fake.addIssue('api', { number: 88, body: 'Loops', closedByPullRequestsReferences: { nodes } })
   expect(await fetchIssueDetail(gh, 'o', 'api', 88)).toMatchObject({ body: 'Loops', linkedPrs: [412] })
 })
 

@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { needsAttention } from '../shared/rules.ts'
 import ConnectionChip from './components/ConnectionChip.vue'
 import FeedList from './components/FeedList.vue'
+import ItemModal from './components/ItemModal.vue'
 import RepoGrid from './components/RepoGrid.vue'
 import RepoPicker from './components/RepoPicker.vue'
 import ViewAllModal from './components/ViewAllModal.vue'
@@ -38,6 +39,15 @@ const names = computed(() => repos.value.map(r => r.name))
       :key="route.repo"
       :name="route.repo"
       :repo="repos.find(r => r.name === route!.repo)"
+      :org="org"
+      @close="close"
+    />
+    <ItemModal
+      v-else-if="route"
+      :key="`${route.repo}/${route.view}/${route.number}`"
+      :repo="route.repo"
+      :number="route.number"
+      :view="route.view"
       :org="org"
       @close="close"
     />

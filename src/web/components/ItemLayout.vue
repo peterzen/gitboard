@@ -1,0 +1,29 @@
+<template>
+  <v-card-text class="layout">
+    <div class="main"><slot name="main" /></div>
+    <aside><slot name="side" /></aside>
+  </v-card-text>
+  <v-divider />
+  <v-card-actions class="flex-wrap px-4"><slot name="actions" /></v-card-actions>
+</template>
+
+<style scoped>
+.layout {
+  display: grid;
+  grid-template-columns: 1fr 300px;
+  gap: 24px;
+}
+.main {
+  min-width: 0;
+}
+aside {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+@media (max-width: 799px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+}
+</style>

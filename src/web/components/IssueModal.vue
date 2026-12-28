@@ -1,0 +1,40 @@
+<script setup lang="ts">
+import type { CloseBody, IssueDetail } from '../../shared/schema.ts'
+import { api } from '../api.ts'
+import type { Run } from '../useDetail.ts'
+import { hashFor } from '../useModalRoute.ts'
+import CloseMenu from './CloseMenu.vue'
+import CommentList from './CommentList.vue'
+import ItemLayout from './ItemLayout.vue'
+import ItemPickers from './ItemPickers.vue'
+import MarkdownText from './MarkdownText.vue'
+
+const props = defineProps<{ detail: IssueDetail; pending: string | null; run: Run }>()
+
+const close = (body: CloseBody) => props.run('close', () => api.close(props.detail.repo, props.detail.number, body))
+const reopen = () => props.run('reopen', () => api.reopen(props.detail.repo, props.detail.number, { kind: 'issue' }))
+</script>
+
+<template>
+  <ItemLayout>
+    <template #main>
+      <MarkdownText :text="detail.body" />
+      <h3 class="text-title-small mt-4">Comments ({{ detail.comments.length }})</h3>
+      <CommentList :comments="detail.comments" />
+    </template>
+    <template #side>
+      <ItemPickers :detail="detail" :pending="pending" :run="run" />
+      <div v-if="detail.linkedPrs.length">
+        <span class="text-medium-emphasis">Linked PR </span>
+        <a v-for="n in detail.linkedPrs" :key="n" :href="hashFor({ repo: detail.repo, view: 'pr', number: n })" class="mr-2"
+          >#{{ n }}</a
+        >
+      </div>
+    </template>
+    <template #actions>
+      <v-spacer />
+      <CloseMenu v-if="detail.state === 'OPEN'" :disabled="!!pending" :loading="pending === 'close'" @close="close" />
+      <v-btn v-else variant="tonal" :disabled="!!pending" :loading="pending === 'reopen'" @click="reopen">Reopen</v-btn>
+    </template>
+  </ItemLayout>
+</template>

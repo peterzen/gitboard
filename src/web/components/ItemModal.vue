@@ -1,0 +1,56 @@
+<script setup lang="ts">
+import { mdiClose } from '@mdi/js'
+import { itemUrl } from '../links.ts'
+import { age, useNow } from '../time.ts'
+import { useDetail } from '../useDetail.ts'
+import IssueModal from './IssueModal.vue'
+import PrModal from './PrModal.vue'
+
+// The parent gives each item its own key, so these never change.
+const props = defineProps<{ repo: string; number: number; view: 'pr' | 'issue'; org: string }>()
+const emit = defineEmits<{ close: [] }>()
+
+const { detail, loadError, error, pending, run, reload } = useDetail(props.repo, props.number, props.view)
+const now = useNow(60_000)
+const color = { OPEN: 'success', CLOSED: 'error', MERGED: 'purple' }
+</script>
+
+<template>
+  <v-dialog :model-value="true" max-width="1000" scrollable @update:model-value="emit('close')">
+    <v-card>
+      <div class="d-flex align-center ga-3 px-4 pt-3">
+        <h2 class="text-title-large flex-grow-1 text-truncate" :title="detail?.title">
+          {{ repo }} #{{ number }}<template v-if="detail"> · {{ detail.title }}</template>
+        </h2>
+        <v-chip v-if="detail" :color="color[detail.state]" size="small" class="flex-shrink-0">
+          {{ detail.state }}<template v-if="detail.kind === 'pr' && detail.isDraft"> · DRAFT</template>
+        </v-chip>
+        <v-btn :href="itemUrl(org, repo, view, number)" target="_blank" rel="noopener" variant="text">GitHub ↗</v-btn>
+        <v-btn :icon="mdiClose" variant="text" aria-label="Close" @click="emit('close')" />
+      </div>
+      <p v-if="detail" class="text-medium-emphasis px-4">
+        @{{ detail.author }} · opened {{ age(detail.createdAt, now) }} ago
+      </p>
+      <v-alert v-if="error" type="error" density="compact" variant="tonal" class="mx-4 mt-2 flex-grow-0" :text="error.message" />
+      <v-alert
+        v-if="loadError"
+        type="warning"
+        density="compact"
+        variant="tonal"
+        class="mx-4 my-2 flex-grow-0"
+        :text="detail ? `This may be out of date: ${loadError}` : loadError"
+      />
+      <v-card-text v-if="!detail && !loadError">Loading…</v-card-text>
+      <PrModal
+        v-if="detail?.kind === 'pr'"
+        :detail="detail"
+        :org="org"
+        :pending="pending"
+        :error="error"
+        :run="run"
+        :reload="reload"
+      />
+      <IssueModal v-else-if="detail?.kind === 'issue'" :detail="detail" :pending="pending" :run="run" />
+    </v-card>
+  </v-dialog>
+</template>

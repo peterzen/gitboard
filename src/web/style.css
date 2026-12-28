@@ -1,0 +1,12 @@
+/* A layer imported before Vuetify's, so that its spacing classes still apply. */
+@layer gitboard-base {
+  h2,
+  h3,
+  p {
+    margin: 0;
+  }
+
+  a {
+    color: rgb(var(--v-theme-primary));
+  }
+}

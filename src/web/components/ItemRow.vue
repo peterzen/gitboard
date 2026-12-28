@@ -13,7 +13,7 @@ const now = useNow(60_000)
 <template>
   <div class="row" :data-item="item.number">
     <span class="text-medium-emphasis text-no-wrap">
-      <template v-if="!detailed">{{ item.kind === 'pr' ? 'PR' : 'ISS' }} </template>#{{ item.number }}
+      <template v-if="!detailed">{{ item.kind === 'pr' ? 'PR ' : 'ISS ' }}</template>#{{ item.number }}
     </span>
     <a class="title" :href="hashFor({ repo: item.repo, view: item.kind, number: item.number })" :title="item.title">{{
       item.title

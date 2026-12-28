@@ -17,12 +17,12 @@ const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 </script>
 
 <template>
-  <v-card :data-repo="repo.name" variant="outlined">
+  <v-card :data-repo="repo.name" variant="flat" border>
     <div class="d-flex align-center ga-3 px-4 pt-3">
-      <h2 class="text-subtitle-1 font-weight-bold text-truncate flex-grow-1">{{ repo.name }}</h2>
+      <h2 class="text-title-medium font-weight-bold text-truncate flex-grow-1">{{ repo.name }}</h2>
       <template v-if="repo.loaded">
-        <span class="text-caption text-no-wrap">{{ count(repo.prs.length, 'PR') }}</span>
-        <span class="text-caption text-no-wrap">{{ count(repo.issues.length, 'issue') }}</span>
+        <span class="text-body-small text-no-wrap">{{ count(repo.prs.length, 'PR') }}</span>
+        <span class="text-body-small text-no-wrap">{{ count(repo.issues.length, 'issue') }}</span>
         <v-btn :href="hashFor({ repo: repo.name, view: 'all' })" size="small" variant="text">View all</v-btn>
       </template>
     </div>

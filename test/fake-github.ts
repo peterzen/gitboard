@@ -15,7 +15,7 @@ export interface FakeRepo {
   items: Map<number, Raw>
   labels: Label[]
   users: User[]
-  settings: { mergeCommitAllowed: boolean; squashMergeAllowed: boolean; rebaseMergeAllowed: boolean }
+  settings: { mergeCommitAllowed: boolean; squashMergeAllowed: boolean; rebaseMergeAllowed: boolean; viewerDefaultMergeMethod: string }
 }
 interface Failure {
   kind: GitHubErrorKind
@@ -213,7 +213,7 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
         items: new Map(),
         labels: [],
         users: [],
-        settings: { mergeCommitAllowed: true, squashMergeAllowed: true, rebaseMergeAllowed: true },
+        settings: { mergeCommitAllowed: true, squashMergeAllowed: true, rebaseMergeAllowed: true, viewerDefaultMergeMethod: 'SQUASH' },
         ...partial,
       }
       repos.set(name, repo)

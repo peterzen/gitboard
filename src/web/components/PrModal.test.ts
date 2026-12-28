@@ -1,0 +1,129 @@
+// @vitest-environment jsdom
+import { beforeEach, expect, it, vi } from 'vitest'
+import { makePrDetail } from '../../../test/items.ts'
+import { mountWithVuetify, settle } from '../../../test/mount.ts'
+import type { Detail, PrDetail } from '../../shared/schema.ts'
+import { api, ApiFailure } from '../api.ts'
+import PrModal from './PrModal.vue'
+
+beforeEach(() => {
+  vi.restoreAllMocks()
+  document.body.innerHTML = ''
+})
+const run = async (_: string, work: () => Promise<Detail>) => {
+  await work()
+  return true
+}
+const props = (o: Partial<PrDetail>) => ({ detail: makePrDetail(o), org: 'o', pending: null, error: null, run, reload: async () => {} })
+const modal = (o: Partial<PrDetail> = {}, more = {}) =>
+  mountWithVuetify(PrModal, { props: { ...props(o), ...more }, attachTo: document.body })
+const text = () => document.body.textContent!
+const button = (label: string) =>
+  [...document.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent!.trim() === label)
+const click = async (label: string) => {
+  button(label)!.click()
+  await settle()
+}
+const failed = { name: 'e2e-safari', state: 'failed' as const, url: 'https://ci/1', required: true }
+
+it('links Review changes to the changes tab, with totals', () => {
+  modal()
+  const link = [...document.querySelectorAll('a')].find(a => a.textContent!.includes('Review changes'))!
+  expect(link.getAttribute('href')).toBe('https://github.com/o/api/pull/412/files')
+  expect(link.getAttribute('target')).toBe('_blank')
+  expect(text()).toMatch(/6 files\s*\+120\s*−34/)
+})
+it('shows branches, checks, reviews, conflicts and the linked issue', () => {
+  modal({
+    checkRuns: [failed, { name: 'lint', state: 'ok', url: null, required: false }],
+    reviews: [{ author: 'sam', state: 'APPROVED' }],
+    linkedIssues: [88],
+    comments: [{ author: 'sam', at: '2026-12-28T09:30:00Z', body: '', reviewState: 'APPROVED' }],
+  })
+  expect(text()).toMatch(/fix-auth → main/)
+  expect(text()).toMatch(/1 failed, 1 ok/)
+  expect(document.querySelector('a[href="https://ci/1"]')!.textContent).toContain('e2e-safari')
+  expect(text()).toMatch(/1 approved/)
+  expect(text()).toMatch(/Conflicts\s*none/)
+  expect(text()).toMatch(/@sam approved/)
+  expect(document.querySelector('a[href="#/api/issue/88"]')).not.toBeNull()
+})
+it('disables merge and says why', () => {
+  modal({ mergeState: 'BLOCKED', checkRuns: [failed] })
+  expect(button('Squash and merge')!.disabled).toBe(true)
+  expect(text()).toContain('A required check failed')
+})
+it('offers only allowed methods', async () => {
+  modal({ mergeMethods: ['SQUASH', 'REBASE'] })
+  document.querySelector<HTMLElement>('[aria-label="Choose merge method"]')!.click()
+  await settle()
+  const methods = [...document.querySelectorAll('[data-method]')].map(m => m.textContent!.trim())
+  expect(methods).toEqual(['Squash and merge', 'Rebase and merge'])
+  document.querySelectorAll<HTMLElement>('[data-method]')[1]!.click()
+  await settle()
+  expect(button('Rebase and merge')).toBeDefined()
+})
+it('shows no method menu when there is only one', () => {
+  modal()
+  expect(document.querySelector('[aria-label="Choose merge method"]')).toBeNull()
+})
+it('confirms, then merges the commit shown', async () => {
+  const merge = vi.spyOn(api, 'merge').mockResolvedValue(makePrDetail({ state: 'MERGED' }))
+  modal({ commitCount: 3 })
+  await click('Squash and merge')
+  expect(merge).not.toHaveBeenCalled()
+  expect(text()).toMatch(/Squash and merge #412 into main\?[\s\S]*abc[\s\S]*Fix auth/)
+  expect(text()).not.toMatch(/delete branch/i)
+  await click('Confirm merge')
+  expect(merge).toHaveBeenCalledExactlyOnceWith('api', 412, { method: 'SQUASH', headOid: 'abc', commitCount: 3 })
+})
+it('warns about a failing optional check but allows the merge', async () => {
+  modal({ mergeState: 'UNSTABLE', checkRuns: [{ ...failed, required: false }] })
+  await click('Squash and merge')
+  expect(text()).toContain('An optional check failed')
+  expect(button('Confirm merge')!.disabled).toBe(false)
+})
+it('stops when commits arrive, until refreshed', async () => {
+  const w = modal()
+  await click('Squash and merge')
+  await w.setProps({ detail: makePrDetail({ headOid: 'def', commitCount: 3 }) })
+  await settle()
+  expect(text()).toContain('2 new commits since you opened this.')
+  expect(button('Confirm merge')).toBeUndefined()
+  await click('Refresh')
+  expect(button('Confirm merge')).toBeDefined()
+  expect(text()).not.toContain('new commits')
+})
+it('stops when the branch was rewritten', async () => {
+  const w = modal()
+  await click('Squash and merge')
+  await w.setProps({ detail: makePrDetail({ headOid: 'def' }) })
+  await settle()
+  expect(text()).toContain('The branch changed since you opened this.')
+})
+it('stops when the server reports new commits first', async () => {
+  const w = modal()
+  await click('Squash and merge')
+  await w.setProps({ error: new ApiFailure({ code: 'head_moved', message: 'x', newCommits: 1 }) })
+  await settle()
+  expect(text()).toContain('1 new commit since you opened this.')
+  expect(button('Confirm merge')).toBeUndefined()
+})
+it('blocks the confirmation if the PR stops being mergeable', async () => {
+  const w = modal()
+  await click('Squash and merge')
+  await w.setProps({ detail: makePrDetail({ mergeable: 'CONFLICTING' }) })
+  await settle()
+  expect(button('Confirm merge')!.disabled).toBe(true)
+  expect(text()).toContain('Conflicts with the base branch')
+})
+it.each([
+  ['OPEN', true, false],
+  ['CLOSED', false, true],
+  ['MERGED', false, false],
+] as const)('for %s: close %s, reopen %s', (state, close, reopen) => {
+  modal({ state })
+  expect(!!button('Close PR')).toBe(close)
+  expect(!!button('Reopen')).toBe(reopen)
+  expect(!!button('Squash and merge')).toBe(close)
+})

@@ -34,7 +34,7 @@ const shown = computed(() => {
   <v-dialog :model-value="true" max-width="1000" scrollable @update:model-value="emit('close')">
     <v-card>
       <div class="d-flex align-center ga-2 px-4 pt-3">
-        <h2 class="text-h6 flex-grow-1">{{ name }}</h2>
+        <h2 class="text-title-large flex-grow-1">{{ name }}</h2>
         <v-btn :href="repoUrl(org, name)" target="_blank" rel="noopener" variant="text">GitHub ↗</v-btn>
         <v-btn :icon="mdiClose" variant="text" aria-label="Close" @click="emit('close')" />
       </div>

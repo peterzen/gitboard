@@ -6,7 +6,7 @@ import {
   Issue,
   type IssueDetail,
   Label,
-  type MergeMethod,
+  MergeMethod,
   Pr,
   type PrDetail,
   User,
@@ -342,7 +342,12 @@ const toComment = (c: z.infer<typeof CommentNode>): Comment => ({
   body: c.body,
   reviewState: null,
 })
-const numbers = nodes(z.object({ number: z.number() })).transform(list => list.map(n => n.number))
+const Links = nodes(z.object({ number: z.number(), repository: z.object({ nameWithOwner: z.string() }) }))
+/** Links can point to other repos, where the number would mean something else. */
+const inRepo = (links: z.infer<typeof Links> | null, org: string, repo: string) =>
+  (links ?? [])
+    .filter(l => l.repository.nameWithOwner.toLowerCase() === `${org}/${repo}`.toLowerCase())
+    .map(l => l.number)
 
 const CheckNode = z
   .discriminatedUnion('__typename', [
@@ -390,7 +395,7 @@ const PrDetailNode = PrNode.extend({
   comments: nodes(CommentNode),
   reviews: nodes(z.object({ author: Actor, submittedAt: z.string().nullable(), body: z.string(), state: z.string() })),
   latestOpinionatedReviews: nodes(z.object({ author: Actor, state: z.string() })).nullable(),
-  closingIssuesReferences: numbers.nullable(),
+  closingIssuesReferences: Links.nullable(),
   mergeQueue: z.object({ id: z.string() }).nullable(),
 })
 
@@ -401,12 +406,13 @@ export async function fetchPrDetail(gh: GitHub, org: string, repo: string, numbe
         mergeCommitAllowed: z.boolean(),
         squashMergeAllowed: z.boolean(),
         rebaseMergeAllowed: z.boolean(),
+        viewerDefaultMergeMethod: MergeMethod,
         pullRequest: PrDetailNode,
       }),
     }),
     `query PrDetail($org: String!, $repo: String!, $number: Int!) {
       repository(owner: $org, name: $repo, followRenames: false) {
-        mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed
+        mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed viewerDefaultMergeMethod
         pullRequest(number: $number) {
           ...PrFields
           id body headRefName baseRefName additions deletions changedFiles
@@ -423,7 +429,7 @@ export async function fetchPrDetail(gh: GitHub, org: string, repo: string, numbe
           comments(last: 50) { nodes { author { login } createdAt body } }
           reviews(last: 50) { nodes { author { login } submittedAt body state } }
           latestOpinionatedReviews(first: 50) { nodes { author { login } state } }
-          closingIssuesReferences(first: 20) { nodes { number } }
+          closingIssuesReferences(first: 20) { nodes { number repository { nameWithOwner } } }
           mergeQueue { id }
         }
       }
@@ -440,6 +446,8 @@ export async function fetchPrDetail(gh: GitHub, org: string, repo: string, numbe
   if (r.mergeCommitAllowed) mergeMethods.push('MERGE')
   if (r.squashMergeAllowed) mergeMethods.push('SQUASH')
   if (r.rebaseMergeAllowed) mergeMethods.push('REBASE')
+  const isDefault = (m: MergeMethod) => Number(m === r.viewerDefaultMergeMethod)
+  mergeMethods.sort((a, b) => isDefault(b) - isDefault(a))
 
   return {
     ...toPr(repo, n),
@@ -459,7 +467,7 @@ export async function fetchPrDetail(gh: GitHub, org: string, repo: string, numbe
     checkRuns: n.statusCheckRollup?.contexts ?? [],
     reviews: (n.latestOpinionatedReviews ?? []).map(v => ({ author: login(v.author), state: v.state })),
     comments: [...n.comments.map(toComment), ...reviewComments].sort(byTime).slice(-50),
-    linkedIssues: n.closingIssuesReferences ?? [],
+    linkedIssues: inRepo(n.closingIssuesReferences, org, repo),
     mergeMethods,
     mergeQueue: n.mergeQueue !== null,
   }
@@ -473,7 +481,7 @@ export async function fetchIssueDetail(gh: GitHub, org: string, repo: string, nu
           id: z.string(),
           body: z.string(),
           comments: nodes(CommentNode),
-          closedByPullRequestsReferences: numbers.nullable(),
+          closedByPullRequestsReferences: Links.nullable(),
         }),
       }),
     }),
@@ -483,7 +491,7 @@ export async function fetchIssueDetail(gh: GitHub, org: string, repo: string, nu
           ...IssueFields
           id body
           comments(last: 50) { nodes { author { login } createdAt body } }
-          closedByPullRequestsReferences(first: 20, includeClosedPrs: true) { nodes { number } }
+          closedByPullRequestsReferences(first: 20, includeClosedPrs: true) { nodes { number repository { nameWithOwner } } }
         }
       }
     }
@@ -496,7 +504,7 @@ export async function fetchIssueDetail(gh: GitHub, org: string, repo: string, nu
     id: n.id,
     body: n.body,
     comments: n.comments.map(toComment),
-    linkedPrs: n.closedByPullRequestsReferences ?? [],
+    linkedPrs: inRepo(n.closedByPullRequestsReferences, org, repo),
   }
 }
 

@@ -37,7 +37,7 @@ function time(iso: string) {
     />
     <ul>
       <li v-for="e in shown" :key="e.id">
-        <div class="text-caption text-medium-emphasis">
+        <div class="text-body-small text-medium-emphasis">
           <time :datetime="e.at" :title="new Date(e.at).toLocaleString()">{{ time(e.at) }}</time> {{ e.repo }}
         </div>
         <a :href="hashFor({ repo: e.repo, view: e.kind, number: e.number })">

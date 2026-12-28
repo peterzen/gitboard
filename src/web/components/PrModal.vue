@@ -1,0 +1,171 @@
+<script setup lang="ts">
+import { mdiChevronDown } from '@mdi/js'
+import { computed, ref } from 'vue'
+import { mergeGate } from '../../shared/rules.ts'
+import type { MergeMethod, PrDetail } from '../../shared/schema.ts'
+import { api, type ApiFailure } from '../api.ts'
+import { changesUrl } from '../links.ts'
+import type { Run } from '../useDetail.ts'
+import { hashFor } from '../useModalRoute.ts'
+import CommentList from './CommentList.vue'
+import ItemLayout from './ItemLayout.vue'
+import ItemPickers from './ItemPickers.vue'
+import MarkdownText from './MarkdownText.vue'
+import MergeDialog from './MergeDialog.vue'
+
+const props = defineProps<{
+  detail: PrDetail
+  org: string
+  pending: string | null
+  error: ApiFailure | null
+  run: Run
+  reload: () => Promise<void>
+}>()
+
+const METHODS: Record<MergeMethod, string> = {
+  MERGE: 'Merge',
+  SQUASH: 'Squash and merge',
+  REBASE: 'Rebase and merge',
+}
+const picked = ref<MergeMethod | null>(null)
+const method = computed(() => {
+  const allowed = props.detail.mergeMethods
+  return picked.value && allowed.includes(picked.value) ? picked.value : (allowed[0] ?? 'MERGE')
+})
+const merging = ref(false)
+const gate = computed(() => mergeGate(props.detail))
+
+const count = (state: string) => props.detail.checkRuns.filter(c => c.state === state).length
+const checks = computed(() => {
+  const parts = [
+    [count('failed'), 'failed'],
+    [count('running'), 'running'],
+    [count('ok'), 'ok'],
+  ] as const
+  const text = parts.filter(([n]) => n > 0).map(([n, name]) => `${n} ${name}`)
+  return text.join(', ') || 'none'
+})
+const unfinished = computed(() => props.detail.checkRuns.filter(c => c.state !== 'ok'))
+const reviews = computed(() => {
+  const of = (state: string) => props.detail.reviews.filter(r => r.state === state).length
+  const parts = []
+  if (of('CHANGES_REQUESTED')) parts.push(`● ${of('CHANGES_REQUESTED')} requested changes`)
+  if (of('APPROVED')) parts.push(`✓ ${of('APPROVED')} approved`)
+  return parts.join(', ') || 'none'
+})
+const conflicts = computed(
+  () => ({ MERGEABLE: 'none', CONFLICTING: '✗ must be resolved', UNKNOWN: 'checking' })[props.detail.mergeable],
+)
+
+const act = (name: 'close' | 'reopen') =>
+  props.run(name, () => api[name](props.detail.repo, props.detail.number, { kind: 'pr' }))
+</script>
+
+<template>
+  <ItemLayout>
+    <template #main>
+      <p class="mb-2">{{ detail.headRef }} → {{ detail.baseRef }}</p>
+      <p class="mb-4">
+        <v-btn
+          :href="changesUrl(org, detail.repo, detail.number)"
+          target="_blank"
+          rel="noopener"
+          color="primary"
+          variant="tonal"
+          class="mr-3"
+          >Review changes ↗</v-btn
+        >
+        {{ detail.changedFiles }} file{{ detail.changedFiles === 1 ? '' : 's' }} +{{ detail.additions }} −{{
+          detail.deletions
+        }}
+      </p>
+      <MarkdownText :text="detail.body" />
+      <h3 class="text-title-small mt-4">Activity</h3>
+      <CommentList :comments="detail.comments" />
+    </template>
+
+    <template #side>
+      <div>
+        <span class="label">Checks</span> {{ checks }}
+        <div v-for="c in unfinished" :key="c.name">
+          {{ c.state === 'failed' ? '✗' : '◌' }}
+          <a v-if="c.url" :href="c.url" target="_blank" rel="noopener noreferrer">{{ c.name }} ↗</a>
+          <template v-else>{{ c.name }}</template>
+          <span v-if="!c.required" class="text-medium-emphasis"> (optional)</span>
+        </div>
+      </div>
+      <div><span class="label">Reviews</span> {{ reviews }}</div>
+      <div><span class="label">Conflicts</span> {{ conflicts }}</div>
+      <ItemPickers :detail="detail" :pending="pending" :run="run" />
+      <div v-if="detail.linkedIssues.length">
+        <span class="label">Issue</span>
+        <a
+          v-for="n in detail.linkedIssues"
+          :key="n"
+          :href="hashFor({ repo: detail.repo, view: 'issue', number: n })"
+          class="mr-2"
+          >#{{ n }}</a
+        >
+      </div>
+    </template>
+
+    <template #actions>
+      <span v-if="detail.state === 'OPEN' && !gate.allowed" class="text-medium-emphasis">{{ gate.reason }}</span>
+      <v-spacer />
+      <template v-if="detail.state === 'OPEN'">
+        <v-btn :disabled="!!pending" :loading="pending === 'close'" @click="act('close')">Close PR</v-btn>
+        <div class="d-flex">
+          <v-btn color="primary" variant="flat" :disabled="!gate.allowed || !!pending" @click="merging = true">
+            {{ METHODS[method] }}
+          </v-btn>
+          <v-menu v-if="detail.mergeMethods.length > 1">
+            <template #activator="{ props: activator }">
+              <v-btn
+                v-bind="activator"
+                :icon="mdiChevronDown"
+                :disabled="!gate.allowed || !!pending"
+                size="small"
+                variant="text"
+                aria-label="Choose merge method"
+              />
+            </template>
+            <v-list>
+              <v-list-item v-for="m in detail.mergeMethods" :key="m" :data-method="m" @click="picked = m">
+                {{ METHODS[m] }}
+              </v-list-item>
+            </v-list>
+          </v-menu>
+        </div>
+      </template>
+      <v-btn
+        v-else-if="detail.state === 'CLOSED'"
+        variant="tonal"
+        :disabled="!!pending"
+        :loading="pending === 'reopen'"
+        @click="act('reopen')"
+        >Reopen</v-btn
+      >
+    </template>
+  </ItemLayout>
+  <MergeDialog
+    v-if="merging"
+    :detail="detail"
+    :method="method"
+    :method-name="METHODS[method]"
+    :org="org"
+    :pending="pending"
+    :error="error"
+    :run="run"
+    :reload="reload"
+    @close="merging = false"
+  />
+</template>
+
+<style scoped>
+.label {
+  display: inline-block;
+  width: 84px;
+  margin-right: 8px;
+  opacity: 0.7;
+}
+</style>
