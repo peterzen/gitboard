@@ -22,11 +22,11 @@ const color = { OPEN: 'success', CLOSED: 'error', MERGED: 'purple' }
 <template>
   <v-dialog :model-value="true" max-width="1000" scrollable :persistent="editing || commenting" @update:model-value="emit('close')">
     <v-card>
-      <div class="d-flex align-center ga-3 px-4 pt-3">
-        <h2 class="text-title-large flex-grow-1 text-truncate" :title="detail?.title">
+      <div class="d-flex flex-wrap align-center ga-3 px-4 pt-3">
+        <h2 class="text-title-large flex-grow-1 title">
           {{ repo }} #{{ number }}<template v-if="detail"> · {{ detail.title }}</template>
         </h2>
-        <v-chip v-if="detail" :color="color[detail.state]" size="small" class="flex-shrink-0">
+        <v-chip v-if="detail" :color="color[detail.state]" size="small" class="flex-shrink-0 me-auto">
           {{ detail.state }}<template v-if="detail.kind === 'pr' && detail.isDraft"> · DRAFT</template>
         </v-chip>
         <v-btn :href="itemUrl(repo, view, number)" target="_blank" rel="noopener" variant="text">GitHub ↗</v-btn>
@@ -66,3 +66,11 @@ const color = { OPEN: 'success', CLOSED: 'error', MERGED: 'purple' }
     </v-card>
   </v-dialog>
 </template>
+
+<style scoped>
+/* Shown in full, even when one long word is wider than the card. On a narrow screen it gets its own line. */
+.title {
+  flex-basis: 20rem;
+  overflow-wrap: anywhere;
+}
+</style>

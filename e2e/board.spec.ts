@@ -40,6 +40,15 @@ test('a webhook reaches the feed and card without a reload', async ({ page, serv
   await expect(chip(page)).toContainText('live')
 })
 
+test('shows a long title in full on the detail card', async ({ page, server }) => {
+  const title = `${'A long title that needs several lines '.repeat(6)}${'x'.repeat(150)}`
+  server.fake.addIssue('o/api', { number: 9, title })
+  await page.goto(`${server.url}/#/o/api/issue/9`)
+  const heading = page.getByRole('heading', { name: title })
+  await expect(heading).toBeVisible()
+  expect(await heading.evaluate(h => h.scrollWidth <= h.clientWidth && h.scrollHeight <= h.clientHeight)).toBe(true)
+})
+
 test('shows errors from GitHub instead of looking live', async ({ page, server }) => {
   await ready(page, server.url)
   server.fake.failNext('auth', 'Bad credentials')
