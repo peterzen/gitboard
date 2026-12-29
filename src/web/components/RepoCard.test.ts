@@ -54,6 +54,11 @@ it('links a PR to its modal and ↗ to the changes tab', () => {
     rel: 'noopener',
   })
 })
+it("marks each kind with GitHub's icon", () => {
+  const w = card({ prs: [makePr({ number: 1 }), makePr({ number: 2, isDraft: true })], issues: [makeIssue()] })
+  const labels = w.findAll('[data-item] svg[role=img]').map(i => i.attributes('aria-label'))
+  expect(labels).toEqual(['Open PR', 'Draft PR', 'Open issue'])
+})
 it('shows tags on issues', () => {
   const w = card({ issues: [makeIssue({ labels: [{ id: 'L1', name: 'bug', color: 'd73a4a' }] })] })
   expect(w.get('[data-item="88"]').text()).toContain('bug')

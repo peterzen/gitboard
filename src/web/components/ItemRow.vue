@@ -4,6 +4,7 @@ import { changesUrl } from '../links.ts'
 import { age, useNow } from '../time.ts'
 import { hashFor } from '../useModalRoute.ts'
 import ActivityDot from './ActivityDot.vue'
+import ItemIcon from './ItemIcon.vue'
 import StatusText from './StatusText.vue'
 import TagChip from './TagChip.vue'
 
@@ -13,9 +14,8 @@ const now = useNow(60_000)
 
 <template>
   <div class="row" :data-item="item.number">
-    <span class="text-medium-emphasis text-no-wrap">
-      <template v-if="!detailed">{{ item.kind === 'pr' ? 'PR ' : 'ISS ' }}</template>#{{ item.number }}
-    </span>
+    <ItemIcon v-if="!detailed" :kind="item.kind" :state="item.state" :draft="item.kind === 'pr' && item.isDraft" />
+    <span class="text-medium-emphasis text-no-wrap">#{{ item.number }}</span>
     <a
       class="title"
       :class="{ done: item.state !== 'OPEN' }"

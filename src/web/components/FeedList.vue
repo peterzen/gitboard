@@ -3,8 +3,11 @@ import { computed, ref, watch } from 'vue'
 import type { FeedEvent } from '../../shared/schema.ts'
 import { hashFor } from '../useModalRoute.ts'
 import ActivityDot from './ActivityDot.vue'
+import ItemIcon from './ItemIcon.vue'
 
 const props = defineProps<{ feed: FeedEvent[]; repos: string[]; loaded: boolean }>()
+
+const STATE = { opened: 'OPEN', reopened: 'OPEN', closed: 'CLOSED', merged: 'MERGED' } as const
 
 const only = ref<string | null>(null)
 watch(
@@ -42,7 +45,7 @@ function time(iso: string) {
           <time :datetime="e.at" :title="new Date(e.at).toLocaleString()">{{ time(e.at) }}</time> {{ e.repo }}
         </div>
         <a :href="hashFor({ repo: e.repo, view: e.kind, number: e.number })">
-          <ActivityDot :repo="e.repo" :number="e.number" />{{ e.kind === 'pr' ? 'PR' : 'Issue' }} #{{ e.number }} {{ e.action }}
+          <ActivityDot :repo="e.repo" :number="e.number" /><ItemIcon :kind="e.kind" :state="STATE[e.action]" /> #{{ e.number }} {{ e.action }}
           <span class="text-medium-emphasis">@{{ e.actor }}</span>
           <div class="title text-medium-emphasis">{{ e.title }}</div>
         </a>

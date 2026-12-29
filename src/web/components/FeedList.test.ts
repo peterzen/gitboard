@@ -14,9 +14,10 @@ const list = (props = {}) => mountWithVuetify(FeedList, { props: { feed, repos: 
 it('describes each event and links to its modal', () => {
   const lines = list().findAll('li')
   expect(lines).toHaveLength(2)
-  expect(lines[0]!.text()).toMatch(/o\/api.*PR #412 merged.*@ana.*Fix auth/s)
+  expect(lines[0]!.text()).toMatch(/o\/api.*#412 merged.*@ana.*Fix auth/s)
+  expect(lines.map(l => l.get('svg[role=img]').attributes('aria-label'))).toEqual(['Merged PR', 'Closed issue'])
   expect(lines[0]!.get('a').attributes('href')).toBe('#/o/api/pr/412')
-  expect(lines[1]!.text()).toMatch(/o\/web.*Issue #71 closed.*@sam/s)
+  expect(lines[1]!.text()).toMatch(/o\/web.*#71 closed.*@sam/s)
 })
 it('filters by repo', async () => {
   const w = list()
