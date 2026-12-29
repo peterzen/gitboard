@@ -26,7 +26,7 @@ const save = '[aria-label="Save description"]'
 it.each([makeIssueDetail({ body: 'Old\r\ntext' }), makePrDetail({ body: 'Old\r\ntext' })])(
   'saves a changed $kind description, with what it replaces',
   async detail => {
-    const body = vi.spyOn(api, 'body').mockResolvedValue(detail)
+    const body = vi.spyOn(api, 'body').mockResolvedValue(makeReply(detail))
     const w = await open(detail)
     await w.get(field).setValue('New')
     await w.get(save).trigger('click')
