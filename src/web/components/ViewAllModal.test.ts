@@ -10,7 +10,7 @@ import ViewAllModal from './ViewAllModal.vue'
 const bug = { id: 'L1', name: 'bug', color: 'd73a4a' }
 const sam = { id: 'U2', login: 'sam' }
 const repo: RepoState = {
-  name: 'api',
+  name: 'o/api',
   prs: [
     makePr({ number: 412, title: 'Fix auth', author: 'ana', labels: [bug] }),
     makePr({ number: 409, title: 'Bump deps', author: 'bot', assignees: [sam] }),
@@ -26,7 +26,7 @@ beforeEach(() => {
 
 const rows = () => [...document.querySelectorAll('[data-item]')].map(r => Number(r.getAttribute('data-item')))
 async function open(props = {}) {
-  const w = mountWithVuetify(ViewAllModal, { props: { repo, name: 'api', org: 'o', ...props }, attachTo: document.body })
+  const w = mountWithVuetify(ViewAllModal, { props: { repo, name: 'o/api', ...props }, attachTo: document.body })
   await settle()
   return w
 }
@@ -91,7 +91,7 @@ it('fetches closed items only when asked, and loads more', async () => {
   expect(rows()).toEqual([300])
   expect(document.body.textContent).toMatch(/PRs 2[\s\S]*Issues 1[\s\S]*✓ merged/)
   await press('Load more')
-  expect(closed).toHaveBeenLastCalledWith('api', 'pr', 'c1')
+  expect(closed).toHaveBeenLastCalledWith('o/api', 'pr', 'c1')
   expect(rows()).toEqual([300, 200])
   expect(document.body.textContent).toContain('✗ closed')
   await press('Issues 1')
@@ -110,7 +110,7 @@ it('says why closed items could not load, and tries again', async () => {
 })
 it('explains a repo that is not on the board', async () => {
   await open({ repo: undefined })
-  expect(document.body.textContent).toContain("api isn't on the board")
+  expect(document.body.textContent).toContain("o/api isn't on the board")
 })
 it('closes from its button', async () => {
   const w = await open()

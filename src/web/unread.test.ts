@@ -12,7 +12,7 @@ it.each<[Partial<Unread>, string]>([
 ])('describes %j', (o, text) => expect(unreadText(makeUnread(o))).toBe(text))
 it('finds an item by repo and number', () => {
   const flag = makeUnread({ number: 88 })
-  expect(findUnread({ api: [flag] }, 'api', 88)).toBe(flag)
-  expect(findUnread({ api: [flag] }, 'api', 8)).toBeUndefined()
-  expect(findUnread({ api: [flag] }, 'web', 88)).toBeUndefined()
+  expect(findUnread({ 'o/api': [flag] }, 'o/api', 88)).toBe(flag)
+  expect(findUnread({ 'o/api': [flag] }, 'o/api', 8)).toBeUndefined()
+  expect(findUnread({ 'o/api': [flag] }, 'o/web', 88)).toBeUndefined()
 })

@@ -5,7 +5,6 @@ it('parses a snapshot message', () => {
   const m = {
     type: 'snapshot',
     snapshot: {
-      org: 'o',
       repos: [],
       feed: [],
       unread: {},

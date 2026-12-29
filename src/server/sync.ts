@@ -1,6 +1,6 @@
 import type { Board } from './board.ts'
 import { type GitHub, GitHubError } from './github.ts'
-import { fetchItem, fetchRepo, listOrgRepos } from './queries.ts'
+import { fetchItem, fetchRepo, listRepos } from './queries.ts'
 import type { Tracker } from './tracker.ts'
 
 const HOUR = 3_600_000
@@ -38,11 +38,10 @@ export function createSync(deps: {
   gh: GitHub
   board: Board
   tracker: Tracker
-  org: string
   now?: () => number
   minIntervalMs?: number
 }): Sync {
-  const { gh, board, tracker, org, now = Date.now, minIntervalMs = 60_000 } = deps
+  const { gh, board, tracker, now = Date.now, minIntervalMs = 60_000 } = deps
   const feedStart = now() - 24 * HOUR
 
   let selected = new Set<string>()
@@ -134,7 +133,7 @@ export function createSync(deps: {
     let missing: number[]
     syncedDuring.set(repo, synced)
     try {
-      const loaded = await fetchRepo(gh, org, repo, new Date(since))
+      const loaded = await fetchRepo(gh, repo, new Date(since))
       if (!selected.has(repo)) return { result: 'ok' }
       board.setRepo(repo, loaded.prs, loaded.issues)
       const seen = [...loaded.prs, ...loaded.issues].map(item => ({ item, comments: loaded.comments.get(item.number) ?? [] }))
@@ -190,10 +189,10 @@ export function createSync(deps: {
     publishHealth()
   }
 
-  /** With no repos to load, this still tells whether the token and org work. */
+  /** With no repos to load, this still tells whether the token works. */
   async function checkConnection(): Promise<string | null> {
     try {
-      await listOrgRepos(gh, org)
+      await listRepos(gh)
       publishHealth(true)
       return null
     } catch (e) {
@@ -253,7 +252,7 @@ export function createSync(deps: {
         // While rate limited, leave it to the next refresh.
         if (!selected.has(repo) || now() < pausedUntil) return
         try {
-          const found = await fetchItem(gh, org, repo, number)
+          const found = await fetchItem(gh, repo, number)
           if (!selected.has(repo)) return
           if (found) {
             board.upsertItem(found.item)

@@ -33,7 +33,7 @@ it('shows the description, comments and linked PRs', () => {
     linkedPrs: [412],
   }).text()
   expect(text).toMatch(/Redirects forever[\s\S]*Comments \(1\)[\s\S]*@sam[\s\S]*Same on iOS/)
-  expect(document.querySelector('a[href="#/api/pr/412"]')).not.toBeNull()
+  expect(document.querySelector('a[href="#/o/api/pr/412"]')).not.toBeNull()
 })
 it('offers three close reasons, and requires a number for duplicate', async () => {
   modal()
@@ -50,7 +50,7 @@ it.each([
   await openCloseMenu()
   button(text)!.click()
   await settle()
-  expect(close).toHaveBeenCalledExactlyOnceWith('api', 88, body)
+  expect(close).toHaveBeenCalledExactlyOnceWith('o/api', 88, body)
 })
 it('closes as a duplicate of a number', async () => {
   const close = vi.spyOn(api, 'close').mockResolvedValue(makeReply(makeIssueDetail()))
@@ -62,7 +62,7 @@ it('closes as a duplicate of a number', async () => {
   await settle()
   button('Close as duplicate')!.click()
   await settle()
-  expect(close).toHaveBeenCalledWith('api', 88, { kind: 'issue', reason: 'DUPLICATE', duplicateOf: 71 })
+  expect(close).toHaveBeenCalledWith('o/api', 88, { kind: 'issue', reason: 'DUPLICATE', duplicateOf: 71 })
 })
 it('reopens a closed issue', async () => {
   const reopen = vi.spyOn(api, 'reopen').mockResolvedValue(makeReply(makeIssueDetail()))
@@ -70,7 +70,7 @@ it('reopens a closed issue', async () => {
   expect(button('Close issue')).toBeUndefined()
   button('Reopen')!.click()
   await settle()
-  expect(reopen).toHaveBeenCalledWith('api', 88, { kind: 'issue' })
+  expect(reopen).toHaveBeenCalledWith('o/api', 88, { kind: 'issue' })
 })
 it('disables actions while one is pending', () => {
   modal({}, { pending: 'labels' })

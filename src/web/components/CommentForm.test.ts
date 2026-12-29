@@ -33,7 +33,7 @@ it('sends a comment and clears the draft', async () => {
   expect(w.emitted('update:commenting')!.at(-1)).toEqual([true])
   await w.get('button').trigger('click')
   await settle()
-  expect(comment).toHaveBeenCalledExactlyOnceWith('api', 412, { kind: 'pr', body: 'Looks good' })
+  expect(comment).toHaveBeenCalledExactlyOnceWith('o/api', 412, { kind: 'pr', body: 'Looks good' })
   expect(value(w)).toBe('')
   expect(w.emitted('update:commenting')!.at(-1)).toEqual([false])
 })

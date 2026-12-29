@@ -6,9 +6,9 @@ import { makeUnread } from '../../../test/items.ts'
 import { unreadKey } from '../unread.ts'
 import ActivityDot from './ActivityDot.vue'
 
-const flags = ref({ api: [makeUnread({ comments: 2 })] })
+const flags = ref({ 'o/api': [makeUnread({ comments: 2 })] })
 const dot = (number: number) =>
-  mount(ActivityDot, { props: { repo: 'api', number }, global: { provide: { [unreadKey as symbol]: flags } } })
+  mount(ActivityDot, { props: { repo: 'o/api', number }, global: { provide: { [unreadKey as symbol]: flags } } })
 
 it('says what changed', () => {
   const w = dot(88)
@@ -17,5 +17,5 @@ it('says what changed', () => {
 })
 it('shows nothing without a flag, or outside the board', () => {
   expect(dot(1).find('[title]').exists()).toBe(false)
-  expect(mount(ActivityDot, { props: { repo: 'api', number: 88 } }).find('[title]').exists()).toBe(false)
+  expect(mount(ActivityDot, { props: { repo: 'o/api', number: 88 } }).find('[title]').exists()).toBe(false)
 })

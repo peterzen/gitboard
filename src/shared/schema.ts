@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-/** Repo names never include the org. Dates are ISO strings. */
+/** A `repo` is always the full `owner/name`. Dates are ISO strings. */
 
 export const Label = z.object({ id: z.string(), name: z.string(), color: z.string() })
 export type Label = z.infer<typeof Label>
@@ -155,7 +155,6 @@ export const Health = z.object({
 export type Health = z.infer<typeof Health>
 
 export const Snapshot = z.object({
-  org: z.string(),
   repos: z.array(RepoState),
   feed: z.array(FeedEvent),
   /** By repo. */
@@ -182,7 +181,7 @@ export type ItemKind = z.infer<typeof ItemKind>
 export const RepoLists = z.object({ available: z.array(z.string()), selected: z.array(z.string()) })
 export type RepoLists = z.infer<typeof RepoLists>
 
-export const SelectBody = z.object({ selected: z.array(z.string().regex(/^[\w.-]+$/)) })
+export const SelectBody = z.object({ selected: z.array(z.string().regex(/^[\w.-]+\/[\w.-]+$/)) })
 export type SelectBody = z.infer<typeof SelectBody>
 
 export const Pickers = z.object({ labels: z.array(Label), assignable: z.array(User) })

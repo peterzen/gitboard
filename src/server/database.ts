@@ -10,7 +10,7 @@ const SCHEMA = `
 CREATE TABLE entity (          -- anything trackable
   id        INTEGER PRIMARY KEY,
   type      TEXT NOT NULL,     -- repo, pr, issue, comment, review
-  key       TEXT NOT NULL,     -- 'api', 'api#412', or GitHub's id
+  key       TEXT NOT NULL,     -- 'owner/api', 'owner/api#412', or GitHub's id
   parent_id INTEGER REFERENCES entity(id) ON DELETE CASCADE,
   state     TEXT NOT NULL,     -- JSON: last known tracked fields
   UNIQUE (type, key)

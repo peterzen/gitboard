@@ -6,9 +6,9 @@ import type { PrStatus, RepoState } from '../../shared/schema.ts'
 import { prStatus } from '../../shared/rules.ts'
 import RepoCard from './RepoCard.vue'
 
-const base: RepoState = { name: 'api', prs: [], issues: [], error: null, loaded: true }
+const base: RepoState = { name: 'o/api', prs: [], issues: [], error: null, loaded: true }
 const card = (repo: Partial<RepoState>, props = {}) =>
-  mountWithVuetify(RepoCard, { props: { repo: { ...base, ...repo }, org: 'o', attention: false, ...props } })
+  mountWithVuetify(RepoCard, { props: { repo: { ...base, ...repo }, attention: false, ...props } })
 const rows = (w: ReturnType<typeof card>) => w.findAll('[data-item]').map(r => Number(r.attributes('data-item')))
 
 it('shows total counts and the 3 latest of each', () => {
@@ -19,7 +19,7 @@ it('shows total counts and the 3 latest of each', () => {
   expect(w.text()).toContain('5 PRs')
   expect(w.text()).toContain('4 issues')
   expect(rows(w)).toEqual([1, 2, 3, 11, 12, 13])
-  expect(w.findAll('a').some(a => a.attributes('href') === '#/api/all')).toBe(true)
+  expect(w.findAll('a').some(a => a.attributes('href') === '#/o/api/all')).toBe(true)
 })
 it('expands to the 15 latest of each, and back', async () => {
   const numbers = (from: number, n: number) => Array.from({ length: n }, (_, i) => from + i)
@@ -47,7 +47,7 @@ it('uses the singular for one', () => {
 })
 it('links a PR to its modal and ↗ to the changes tab', () => {
   const [title, changes] = card({ prs: [makePr()] }).get('[data-item="412"]').findAll('a')
-  expect(title!.attributes('href')).toBe('#/api/pr/412')
+  expect(title!.attributes('href')).toBe('#/o/api/pr/412')
   expect(changes!.attributes()).toMatchObject({
     href: 'https://github.com/o/api/pull/412/files',
     target: '_blank',

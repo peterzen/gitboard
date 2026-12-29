@@ -1,16 +1,15 @@
 import { expect, it } from 'vitest'
 import { loadConfig } from './config.ts'
 
-const required = { GITHUB_TOKEN: 't', GITHUB_ORG: 'o', GITHUB_WEBHOOK_SECRET: 's' }
+const required = { GITHUB_TOKEN: 't', GITHUB_WEBHOOK_SECRET: 's' }
 
 it('names every missing variable', () => {
-  expect(() => loadConfig({})).toThrow(/GITHUB_TOKEN[\s\S]*GITHUB_ORG[\s\S]*GITHUB_WEBHOOK_SECRET/)
+  expect(() => loadConfig({})).toThrow(/GITHUB_TOKEN[\s\S]*GITHUB_WEBHOOK_SECRET/)
 })
 
 it('applies defaults, treating empty values as unset', () => {
   expect(loadConfig({ ...required, PORT: '' })).toEqual({
     token: 't',
-    org: 'o',
     webhookSecret: 's',
     host: '127.0.0.1',
     port: 4000,
@@ -40,10 +39,10 @@ it('never prints the token', () => {
   } catch (e) {
     message = String(e)
   }
-  expect(message).toContain('GITHUB_ORG')
+  expect(message).toContain('GITHUB_WEBHOOK_SECRET')
   expect(message).not.toContain('ghp_secret')
 })
 it('keeps an Enterprise token away from github.com', () => {
-  const env = { GITHUB_TOKEN: 't', GITHUB_ORG: 'o', GITHUB_WEBHOOK_SECRET: 's', GITHUB_API_URL: 'https://git.corp.test/api' }
+  const env = { ...required, GITHUB_API_URL: 'https://git.corp.test/api' }
   expect(loadConfig(env)).toMatchObject({ webUrl: 'https://git.corp.test', uploadUrl: null })
 })

@@ -8,7 +8,7 @@ import ItemRow from './ItemRow.vue'
 
 const LATEST = 3
 const EXPANDED = 15
-const props = defineProps<{ repo: RepoState; org: string; attention: boolean }>()
+const props = defineProps<{ repo: RepoState; attention: boolean }>()
 
 const expanded = ref(false)
 const limit = computed(() => (expanded.value ? EXPANDED : LATEST))
@@ -44,7 +44,7 @@ const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
     </div>
     <v-alert v-if="repo.error" type="error" density="compact" variant="tonal" class="mx-3 my-2" :text="repo.error" />
     <div class="px-2 pb-3">
-      <ItemRow v-for="item in items" :key="item.number" :item="item" :org="org" />
+      <ItemRow v-for="item in items" :key="item.number" :item="item" />
       <p v-if="!repo.loaded && !repo.error" class="text-medium-emphasis px-2">Loading…</p>
       <p v-else-if="repo.loaded && !items.length" class="text-medium-emphasis px-2">
         {{ attention ? 'Nothing needs attention' : 'No open items' }}

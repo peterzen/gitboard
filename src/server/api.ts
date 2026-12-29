@@ -26,7 +26,7 @@ import { fetchAttachment, uploadImage } from './attachments.ts'
 import type { Board } from './board.ts'
 import type { Config } from './config.ts'
 import { type GitHub, GitHubError } from './github.ts'
-import { fetchClosed, fetchPickers, fetchRepoId, listOrgRepos } from './queries.ts'
+import { fetchClosed, fetchPickers, fetchRepoId, listRepos } from './queries.ts'
 import { saveSelection } from './selection.ts'
 import type { Sync } from './sync.ts'
 import type { Tracker } from './tracker.ts'
@@ -38,7 +38,7 @@ const notFound = (message = 'Not found') => new ActionError({ code: 'not_found',
 
 export function createApi(deps: { config: Config; gh: GitHub; board: Board; sync: Sync; tracker: Tracker }): Hono {
   const { config, gh, board, sync, tracker } = deps
-  const actions = createActions({ gh, org: config.org, sync, tracker })
+  const actions = createActions({ gh, sync, tracker })
   const app = new Hono()
 
   app.use(
@@ -78,9 +78,13 @@ export function createApi(deps: { config: Config; gh: GitHub; board: Board; sync
     }),
   )
 
-  app.get('/api/repos', async c =>
-    c.json({ available: await listOrgRepos(gh, config.org), selected: sync.repos() }),
-  )
+  app.get('/api/repos', async c => {
+    const selected = sync.repos()
+    // A selected repo keeps its spelling, so that it isn't listed twice.
+    const spelled = new Map(selected.map(r => [r.toLowerCase(), r]))
+    const available = (await listRepos(gh)).map(r => spelled.get(r.toLowerCase()) ?? r)
+    return c.json({ available, selected })
+  })
 
   app.put('/api/repos', async c => {
     const selected = [...new Set(SelectBody.parse(await json(c)).selected)]
@@ -92,14 +96,14 @@ export function createApi(deps: { config: Config; gh: GitHub; board: Board; sync
 
   /** Only selected repos can be read or changed. */
   const repoOf = (c: Context) => {
-    const repo = c.req.param('repo')!
+    const repo = `${c.req.param('owner')}/${c.req.param('repo')}`
     if (!sync.repos().includes(repo)) throw notFound(`${repo} isn't on the board`)
     return repo
   }
   const itemOf = (c: Context) =>
     [repoOf(c), z.coerce.number().int().positive().parse(c.req.param('number'))] as const
 
-  app.get('/api/pickers/:repo', async c => c.json(await fetchPickers(gh, config.org, repoOf(c))))
+  app.get('/api/pickers/:owner/:repo', async c => c.json(await fetchPickers(gh, repoOf(c))))
 
   app.get('/api/attachments/:id', c =>
     fetchAttachment(config.webUrl, config.token, z.uuid().parse(c.req.param('id'))),
@@ -107,56 +111,54 @@ export function createApi(deps: { config: Config; gh: GitHub; board: Board; sync
 
   const tooLarge = (c: Context) =>
     c.json({ code: 'rejected', message: 'Images must be at most 10 MB' } satisfies ApiError, 413)
-  app.post('/api/uploads/:repo', bodyLimit({ maxSize: MAX_UPLOAD_BYTES, onError: tooLarge }), async c => {
+  app.post('/api/uploads/:owner/:repo', bodyLimit({ maxSize: MAX_UPLOAD_BYTES, onError: tooLarge }), async c => {
     const repo = repoOf(c)
     const type = z.enum(UPLOAD_TYPES).parse(c.req.header('content-type'))
     const name = z.string().min(1).max(200).parse(c.req.query('name'))
     const data = await c.req.arrayBuffer()
-    const id = await fetchRepoId(gh, config.org, repo)
+    const id = await fetchRepoId(gh, repo)
     return c.json(await uploadImage(config.uploadUrl, config.token, id, { name, type, data }))
   })
 
-  app.get('/api/closed/:repo', async c =>
-    c.json(
-      await fetchClosed(gh, config.org, repoOf(c), ItemKind.parse(c.req.query('kind')), c.req.query('after') ?? null),
-    ),
+  app.get('/api/closed/:owner/:repo', async c =>
+    c.json(await fetchClosed(gh, repoOf(c), ItemKind.parse(c.req.query('kind')), c.req.query('after') ?? null)),
   )
 
-  app.post('/api/items/:repo/:number/viewed', async c => {
+  app.post('/api/items/:owner/:repo/:number/viewed', async c => {
     tracker.markViewed(...itemOf(c), ViewedBody.parse(await json(c)).activityId)
     return c.body(null, 204)
   })
-  app.get('/api/items/:repo/:number', async c =>
+  app.get('/api/items/:owner/:repo/:number', async c =>
     c.json(await actions.detail(...itemOf(c), ItemKind.parse(c.req.query('kind')))),
   )
-  app.post('/api/items/:repo/:number/labels', async c =>
+  app.post('/api/items/:owner/:repo/:number/labels', async c =>
     c.json(await actions.labels(...itemOf(c), ChangeBody.parse(await json(c)))),
   )
-  app.post('/api/items/:repo/:number/assignees', async c =>
+  app.post('/api/items/:owner/:repo/:number/assignees', async c =>
     c.json(await actions.assignees(...itemOf(c), ChangeBody.parse(await json(c)))),
   )
-  app.post('/api/items/:repo/:number/body', async c =>
+  app.post('/api/items/:owner/:repo/:number/body', async c =>
     c.json(await actions.body(...itemOf(c), EditBody.parse(await json(c)))),
   )
-  app.post('/api/items/:repo/:number/comment', async c =>
+  app.post('/api/items/:owner/:repo/:number/comment', async c =>
     c.json(await actions.comment(...itemOf(c), CommentBody.parse(await json(c)))),
   )
-  app.post('/api/items/:repo/:number/close', async c =>
+  app.post('/api/items/:owner/:repo/:number/close', async c =>
     c.json(await actions.close(...itemOf(c), CloseBody.parse(await json(c)))),
   )
-  app.post('/api/items/:repo/:number/reopen', async c =>
+  app.post('/api/items/:owner/:repo/:number/reopen', async c =>
     c.json(await actions.reopen(...itemOf(c), ReopenBody.parse(await json(c)).kind)),
   )
-  app.post('/api/items/:repo/:number/draft', async c =>
+  app.post('/api/items/:owner/:repo/:number/draft', async c =>
     c.json(await actions.draft(...itemOf(c), DraftBody.parse(await json(c)))),
   )
-  app.post('/api/items/:repo/:number/branch', async c =>
+  app.post('/api/items/:owner/:repo/:number/branch', async c =>
     c.json(await actions.updateBranch(...itemOf(c), UpdateBranchBody.parse(await json(c)))),
   )
-  app.post('/api/items/:repo/:number/merge', async c =>
+  app.post('/api/items/:owner/:repo/:number/merge', async c =>
     c.json(await actions.merge(...itemOf(c), MergeBody.parse(await json(c)))),
   )
-  app.post('/api/items/:repo/:number/auto-merge', async c =>
+  app.post('/api/items/:owner/:repo/:number/auto-merge', async c =>
     c.json(await actions.autoMerge(...itemOf(c), AutoMergeBody.parse(await json(c)))),
   )
   app.all('/api/*', () => {

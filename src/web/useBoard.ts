@@ -9,7 +9,6 @@ const FIRST_RETRY_MS = 1_000
 const LAST_RETRY_MS = 30_000
 
 export interface BoardConnection {
-  org: Ref<string>
   repos: Ref<RepoState[]>
   feed: Ref<FeedEvent[]>
   unread: Ref<UnreadByRepo>
@@ -20,7 +19,6 @@ export interface BoardConnection {
 }
 
 export function connectBoard(openSource: (url: string) => EventSource): BoardConnection {
-  const org = ref('')
   const repos = shallowRef<RepoState[]>([])
   const feed = shallowRef<FeedEvent[]>([])
   const unread = shallowRef<UnreadByRepo>({})
@@ -60,7 +58,6 @@ export function connectBoard(openSource: (url: string) => EventSource): BoardCon
     retryMs = FIRST_RETRY_MS
     expectMessage()
     if (m.type === 'snapshot') {
-      org.value = m.snapshot.org
       repos.value = m.snapshot.repos
       feed.value = m.snapshot.feed
       unread.value = m.snapshot.unread
@@ -84,7 +81,6 @@ export function connectBoard(openSource: (url: string) => EventSource): BoardCon
 
   connect()
   return {
-    org,
     repos,
     feed,
     unread,

@@ -14,7 +14,7 @@ const run = async (_: string, work: () => Promise<Detail>) => {
   await work()
   return true
 }
-const props = (o: Partial<PrDetail>) => ({ detail: makePrDetail(o), org: 'o', pending: null, error: null, run, reload: async () => {} })
+const props = (o: Partial<PrDetail>) => ({ detail: makePrDetail(o), pending: null, error: null, run, reload: async () => {} })
 const modal = (o: Partial<PrDetail> = {}, more = {}) =>
   mountWithVuetify(PrModal, { props: { ...props(o), ...more }, attachTo: document.body })
 const text = () => document.body.textContent!
@@ -46,7 +46,7 @@ it('shows branches, checks, reviews, conflicts and the linked issue', () => {
   expect(text()).toMatch(/1 approved/)
   expect(text()).toMatch(/Conflicts\s*none/)
   expect(text()).toMatch(/@sam approved/)
-  expect(document.querySelector('a[href="#/api/issue/88"]')).not.toBeNull()
+  expect(document.querySelector('a[href="#/o/api/issue/88"]')).not.toBeNull()
 })
 it('marks unfinished checks with a dot that names its state', () => {
   modal({ checkRuns: [failed, { name: 'build', state: 'running', url: null, required: true }] })
@@ -62,14 +62,14 @@ it('updates an outdated branch, by merge unless rebase is picked', async () => {
   modal({ mergeState: 'BEHIND' })
   expect(text()).toContain('Branch is out of date with the base branch')
   await click('Update branch')
-  expect(update).toHaveBeenLastCalledWith('api', 412, { method: 'MERGE', headOid: makePrDetail().headOid })
+  expect(update).toHaveBeenLastCalledWith('o/api', 412, { method: 'MERGE', headOid: makePrDetail().headOid })
   document.querySelector<HTMLElement>('[aria-label="Choose update method"]')!.click()
   await settle()
   document.querySelector<HTMLElement>('[data-choice="REBASE"]')!.click()
   await settle()
   expect(update).toHaveBeenCalledTimes(1)
   await click('Rebase branch')
-  expect(update).toHaveBeenLastCalledWith('api', 412, { method: 'REBASE', headOid: makePrDetail().headOid })
+  expect(update).toHaveBeenLastCalledWith('o/api', 412, { method: 'REBASE', headOid: makePrDetail().headOid })
 })
 it.each<[Partial<PrDetail>, string | undefined]>([
   [{}, 'success'],
@@ -97,8 +97,8 @@ it.each([
   expect(draft).not.toHaveBeenCalled()
   expect(close).not.toHaveBeenCalled()
   await click(second)
-  if (isDraft) expect(close).toHaveBeenCalledExactlyOnceWith('api', 412, { kind: 'pr' })
-  else expect(draft).toHaveBeenCalledExactlyOnceWith('api', 412, { draft: true })
+  if (isDraft) expect(close).toHaveBeenCalledExactlyOnceWith('o/api', 412, { kind: 'pr' })
+  else expect(draft).toHaveBeenCalledExactlyOnceWith('o/api', 412, { draft: true })
   // A new draft state starts over from its own default.
   await w.setProps({ detail: makePrDetail({ isDraft: !isDraft }) })
   expect(button(isDraft ? 'Close PR' : 'Ready for review')).toBeDefined()
@@ -108,7 +108,7 @@ it('marks a draft ready for review', async () => {
   const draft = vi.spyOn(api, 'draft').mockResolvedValue(makeReply(makePrDetail()))
   modal({ isDraft: true })
   await click('Ready for review')
-  expect(draft).toHaveBeenCalledExactlyOnceWith('api', 412, { draft: false })
+  expect(draft).toHaveBeenCalledExactlyOnceWith('o/api', 412, { draft: false })
 })
 it('offers no branch update when up to date', () => {
   modal()
@@ -136,7 +136,7 @@ it('confirms, then merges the commit shown', async () => {
   expect(text()).toMatch(/Squash and merge #412 into main\?[\s\S]*abc[\s\S]*Fix auth/)
   expect(text()).not.toMatch(/delete branch/i)
   await click('Confirm merge')
-  expect(merge).toHaveBeenCalledExactlyOnceWith('api', 412, {
+  expect(merge).toHaveBeenCalledExactlyOnceWith('o/api', 412, {
     method: 'SQUASH',
     headOid: 'abc',
     baseRef: 'main',
@@ -231,7 +231,7 @@ it('confirms, then turns auto-merge on for the commit shown', async () => {
   expect(autoMerge).not.toHaveBeenCalled()
   expect(text()).toMatch(/Enable auto-merge \(squash\) for #412 into main\?[\s\S]*commits pushed later/)
   await click('Confirm auto-merge')
-  expect(autoMerge).toHaveBeenCalledExactlyOnceWith('api', 412, {
+  expect(autoMerge).toHaveBeenCalledExactlyOnceWith('o/api', 412, {
     enabled: true,
     method: 'SQUASH',
     headOid: 'abc',
@@ -258,7 +258,7 @@ it('says when auto-merge is on, and cancels it', async () => {
   expect(text()).toContain('Auto-merge (squash) turned on by @ana')
   expect(button('Squash and merge')).toBeUndefined()
   await click('Cancel auto-merge')
-  expect(autoMerge).toHaveBeenCalledExactlyOnceWith('api', 412, { enabled: false })
+  expect(autoMerge).toHaveBeenCalledExactlyOnceWith('o/api', 412, { enabled: false })
   await w.setProps({ detail: makePrDetail(on) })
   expect(button('Cancel auto-merge')).toBeUndefined()
 })

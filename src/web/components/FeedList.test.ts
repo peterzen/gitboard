@@ -7,27 +7,27 @@ import FeedList from './FeedList.vue'
 
 const feed = [
   makeEvent({ kind: 'pr', number: 412, action: 'merged', actor: 'ana', title: 'Fix auth', at: '2026-12-28T12:04:00Z' }),
-  makeEvent({ repo: 'web', number: 71, action: 'closed', actor: 'sam' }),
+  makeEvent({ repo: 'o/web', number: 71, action: 'closed', actor: 'sam' }),
 ]
-const list = (props = {}) => mountWithVuetify(FeedList, { props: { feed, repos: ['api', 'web'], loaded: true, ...props } })
+const list = (props = {}) => mountWithVuetify(FeedList, { props: { feed, repos: ['o/api', 'o/web'], loaded: true, ...props } })
 
 it('describes each event and links to its modal', () => {
   const lines = list().findAll('li')
   expect(lines).toHaveLength(2)
-  expect(lines[0]!.text()).toMatch(/api.*PR #412 merged.*@ana.*Fix auth/s)
-  expect(lines[0]!.get('a').attributes('href')).toBe('#/api/pr/412')
-  expect(lines[1]!.text()).toMatch(/web.*Issue #71 closed.*@sam/s)
+  expect(lines[0]!.text()).toMatch(/o\/api.*PR #412 merged.*@ana.*Fix auth/s)
+  expect(lines[0]!.get('a').attributes('href')).toBe('#/o/api/pr/412')
+  expect(lines[1]!.text()).toMatch(/o\/web.*Issue #71 closed.*@sam/s)
 })
 it('filters by repo', async () => {
   const w = list()
-  await w.getComponent(VSelect).setValue('web')
+  await w.getComponent(VSelect).setValue('o/web')
   expect(w.findAll('li')).toHaveLength(1)
   expect(w.text()).toContain('#71')
 })
 it('shows everything again when the filtered repo leaves the board', async () => {
   const w = list()
-  await w.getComponent(VSelect).setValue('web')
-  await w.setProps({ repos: ['api'], feed: [feed[0]!] })
+  await w.getComponent(VSelect).setValue('o/web')
+  await w.setProps({ repos: ['o/api'], feed: [feed[0]!] })
   expect(w.findAll('li')).toHaveLength(1)
   expect(w.text()).toContain('#412')
 })

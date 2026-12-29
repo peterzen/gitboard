@@ -18,7 +18,7 @@ const button = (label: string) =>
   [...document.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent!.trim() === label)
 async function open() {
   const w = mountWithVuetify(ItemModal, {
-    props: { repo: 'api', number: 412, view: 'pr', org: 'o' },
+    props: { repo: 'o/api', number: 412, view: 'pr' },
     attachTo: document.body,
   })
   await settle()
@@ -28,7 +28,7 @@ async function open() {
 it('shows the title, state and a GitHub link', async () => {
   vi.spyOn(api, 'detail').mockResolvedValue(makeReply(makePrDetail()))
   await open()
-  expect(text()).toMatch(/api #412 · Fix auth[\s\S]*OPEN/)
+  expect(text()).toMatch(/o\/api #412 · Fix auth[\s\S]*OPEN/)
   expect(document.querySelector('a[href="https://github.com/o/api/pull/412"]')).not.toBeNull()
 })
 it('sends one merge for a double click', async () => {

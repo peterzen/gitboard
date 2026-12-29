@@ -4,23 +4,23 @@ import { startTestServer, type TestServer } from '../../test/server.ts'
 let s: TestServer
 const names = () => s.fake.mutations.map(m => m.name)
 const input = () => s.fake.mutations[0]!.input
-const issue = (action: string, body: object = {}) => s.post(`/api/items/api/88/${action}`, { kind: 'issue', ...body })
-const pr = (action: string, body: object = {}) => s.post(`/api/items/api/412/${action}`, { kind: 'pr', ...body })
+const issue = (action: string, body: object = {}) => s.post(`/api/items/o/api/88/${action}`, { kind: 'issue', ...body })
+const pr = (action: string, body: object = {}) => s.post(`/api/items/o/api/412/${action}`, { kind: 'pr', ...body })
 const merge = (body: object = {}) =>
-  s.post('/api/items/api/412/merge', { method: 'SQUASH', headOid: 'abc', baseRef: 'main', commitCount: 1, ...body })
-const rawPr = () => s.fake.repos.get('api')!.items.get(412)!
+  s.post('/api/items/o/api/412/merge', { method: 'SQUASH', headOid: 'abc', baseRef: 'main', commitCount: 1, ...body })
+const rawPr = () => s.fake.repos.get('o/api')!.items.get(412)!
 
 beforeEach(async () => {
   s = await startTestServer()
-  const repo = s.fake.repos.get('api')!
+  const repo = s.fake.repos.get('o/api')!
   repo.labels = [
     { id: 'L1', name: 'bug', color: 'd73a4a' },
     { id: 'L2', name: 'auth', color: '0075ca' },
   ]
   repo.users = [{ id: 'U1', login: 'ana' }]
-  s.fake.addIssue('api', { number: 71 })
-  s.fake.addIssue('api', { number: 88, labels: { nodes: [repo.labels[1]] } })
-  s.fake.addPr('api', { number: 412 })
+  s.fake.addIssue('o/api', { number: 71 })
+  s.fake.addIssue('o/api', { number: 88, labels: { nodes: [repo.labels[1]] } })
+  s.fake.addPr('o/api', { number: 412 })
 })
 afterEach(() => s.stop())
 
@@ -91,22 +91,22 @@ it('closes and reopens a PR, and reopens an issue', async () => {
 })
 it.each(['MERGE', 'REBASE'])('updates a branch by %s', async method => {
   rawPr().mergeStateStatus = 'BEHIND'
-  const res = await s.post('/api/items/api/412/branch', { method, headOid: 'abc' })
+  const res = await s.post('/api/items/o/api/412/branch', { method, headOid: 'abc' })
   expect(s.fake.mutations).toEqual([
     { name: 'updatePullRequestBranch', input: { pullRequestId: 'PR_412', expectedHeadOid: 'abc', updateMethod: method } },
   ])
   expect(await res.json()).toMatchObject({ headOid: 'updated', mergeState: 'CLEAN' })
 })
 it('converts a PR to a draft and marks it ready again', async () => {
-  expect((await (await s.post('/api/items/api/412/draft', { draft: true })).json()).isDraft).toBe(true)
-  expect((await (await s.post('/api/items/api/412/draft', { draft: false })).json()).isDraft).toBe(false)
+  expect((await (await s.post('/api/items/o/api/412/draft', { draft: true })).json()).isDraft).toBe(true)
+  expect((await (await s.post('/api/items/o/api/412/draft', { draft: false })).json()).isDraft).toBe(false)
   expect(s.fake.mutations).toEqual([
     { name: 'convertPullRequestToDraft', input: { pullRequestId: 'PR_412' } },
     { name: 'markPullRequestReadyForReview', input: { pullRequestId: 'PR_412' } },
   ])
 })
 it('refuses to update a branch that moved', async () => {
-  const res = await s.post('/api/items/api/412/branch', { method: 'REBASE', headOid: 'old' })
+  const res = await s.post('/api/items/o/api/412/branch', { method: 'REBASE', headOid: 'o/old' })
   expect(res.status).toBe(409)
   expect(await res.json()).toMatchObject({ code: 'head_moved' })
   expect(names()).toEqual([])
@@ -159,7 +159,7 @@ it('refuses a blocked PR without asking GitHub', async () => {
   expect(names()).toEqual([])
 })
 it('refuses a merge method the repo does not allow', async () => {
-  s.fake.repos.get('api')!.settings.squashMergeAllowed = false
+  s.fake.repos.get('o/api')!.settings.squashMergeAllowed = false
   expect((await (await merge()).json()).code).toBe('blocked')
   expect(names()).toEqual([])
 })
@@ -184,7 +184,7 @@ it('updates the board after an action', async () => {
 })
 
 const autoMerge = (body: object = {}) =>
-  s.post('/api/items/api/412/auto-merge', { enabled: true, method: 'SQUASH', headOid: 'abc', baseRef: 'main', commitCount: 1, ...body })
+  s.post('/api/items/o/api/412/auto-merge', { enabled: true, method: 'SQUASH', headOid: 'abc', baseRef: 'main', commitCount: 1, ...body })
 const waiting = () => Object.assign(rawPr(), { mergeStateStatus: 'BLOCKED', viewerCanEnableAutoMerge: true })
 it('turns auto-merge on for the commit the user saw, and off again', async () => {
   waiting()
@@ -193,7 +193,7 @@ it('turns auto-merge on for the commit the user saw, and off again', async () =>
     autoMerge: { method: 'SQUASH', enabledBy: 'me' },
     canDisableAutoMerge: true,
   })
-  const off = await s.post('/api/items/api/412/auto-merge', { enabled: false })
+  const off = await s.post('/api/items/o/api/412/auto-merge', { enabled: false })
   expect(await off.json()).toMatchObject({ autoMerge: null, canEnableAutoMerge: true })
   expect(s.fake.mutations).toEqual([
     { name: 'enablePullRequestAutoMerge', input: { pullRequestId: 'PR_412', expectedHeadOid: 'abc', mergeMethod: 'SQUASH' } },
@@ -201,12 +201,12 @@ it('turns auto-merge on for the commit the user saw, and off again', async () =>
   ])
 })
 it.each([
-  [{ headOid: 'old' }, 'head_moved'],
+  [{ headOid: 'o/old' }, 'head_moved'],
   [{ baseRef: 'release' }, 'head_moved'],
   [{ method: 'REBASE' }, 'blocked'],
 ])('refuses auto-merge for %j', async (body, code) => {
   waiting()
-  s.fake.repos.get('api')!.settings.rebaseMergeAllowed = false
+  s.fake.repos.get('o/api')!.settings.rebaseMergeAllowed = false
   const res = await autoMerge(body)
   expect(res.status).toBe(409)
   expect((await res.json()).code).toBe(code)

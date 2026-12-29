@@ -24,7 +24,6 @@ const props = defineProps<{
   methodName: string
   /** Merge once GitHub's requirements are met, instead of now. */
   auto: boolean
-  org: string
   pending: string | null
   error: ApiFailure | null
   run: Run
@@ -96,7 +95,7 @@ async function confirm() {
         <v-spacer />
         <v-btn :disabled="busy" @click="emit('close')">Cancel</v-btn>
         <template v-if="moved">
-          <v-btn :href="changesUrl(org, detail.repo, detail.number)" target="_blank" rel="noopener">Review changes ↗</v-btn>
+          <v-btn :href="changesUrl(detail.repo, detail.number)" target="_blank" rel="noopener">Review changes ↗</v-btn>
           <v-btn color="primary" @click="refresh">Refresh</v-btn>
         </template>
         <v-btn

@@ -7,7 +7,7 @@ import ActivityDot from './ActivityDot.vue'
 import StatusText from './StatusText.vue'
 import TagChip from './TagChip.vue'
 
-defineProps<{ item: Pr | Issue; org: string; detailed?: boolean }>()
+defineProps<{ item: Pr | Issue; detailed?: boolean }>()
 const now = useNow(60_000)
 </script>
 
@@ -34,7 +34,7 @@ const now = useNow(60_000)
       <StatusText :pr="item" />
       <a
         class="changes"
-        :href="changesUrl(org, item.repo, item.number)"
+        :href="changesUrl(item.repo, item.number)"
         target="_blank"
         rel="noopener"
         :aria-label="`Review changes of #${item.number} on GitHub`"

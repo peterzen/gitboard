@@ -8,7 +8,7 @@ import IssueModal from './IssueModal.vue'
 import PrModal from './PrModal.vue'
 
 // The parent gives each item its own key, so these never change.
-const props = defineProps<{ repo: string; number: number; view: 'pr' | 'issue'; org: string }>()
+const props = defineProps<{ repo: string; number: number; view: 'pr' | 'issue' }>()
 const emit = defineEmits<{ close: [] }>()
 
 const { detail, loadError, error, pending, run, reload } = useDetail(props.repo, props.number, props.view)
@@ -29,7 +29,7 @@ const color = { OPEN: 'success', CLOSED: 'error', MERGED: 'purple' }
         <v-chip v-if="detail" :color="color[detail.state]" size="small" class="flex-shrink-0">
           {{ detail.state }}<template v-if="detail.kind === 'pr' && detail.isDraft"> · DRAFT</template>
         </v-chip>
-        <v-btn :href="itemUrl(org, repo, view, number)" target="_blank" rel="noopener" variant="text">GitHub ↗</v-btn>
+        <v-btn :href="itemUrl(repo, view, number)" target="_blank" rel="noopener" variant="text">GitHub ↗</v-btn>
         <v-btn :icon="mdiClose" variant="text" aria-label="Close" @click="emit('close')" />
       </div>
       <p v-if="detail" class="text-medium-emphasis px-4">
@@ -50,7 +50,6 @@ const color = { OPEN: 'success', CLOSED: 'error', MERGED: 'purple' }
         v-model:editing="editing"
         v-model:commenting="commenting"
         :detail="detail"
-        :org="org"
         :pending="pending"
         :error="error"
         :run="run"

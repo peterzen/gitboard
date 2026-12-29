@@ -6,7 +6,7 @@ import { api } from '../api.ts'
 import { repoUrl } from '../links.ts'
 import ItemRow from './ItemRow.vue'
 
-const props = defineProps<{ repo: RepoState | undefined; name: string; org: string }>()
+const props = defineProps<{ repo: RepoState | undefined; name: string }>()
 const emit = defineEmits<{ close: [] }>()
 
 const tab = ref<'prs' | 'issues'>('prs')
@@ -78,7 +78,7 @@ const shown = computed(() => {
     <v-card>
       <div class="d-flex align-center ga-2 px-4 pt-3">
         <h2 class="text-title-large flex-grow-1">{{ name }}</h2>
-        <v-btn :href="repoUrl(org, name)" target="_blank" rel="noopener" variant="text">GitHub ↗</v-btn>
+        <v-btn :href="repoUrl(name)" target="_blank" rel="noopener" variant="text">GitHub ↗</v-btn>
         <v-btn :icon="mdiClose" variant="text" aria-label="Close" @click="emit('close')" />
       </div>
       <v-card-text v-if="!repo">{{ name }} isn't on the board. Add it from the Repos menu.</v-card-text>
@@ -99,7 +99,7 @@ const shown = computed(() => {
           <v-select v-model="assignee" :items="assignees" label="Assignee" clearable density="compact" hide-details />
         </div>
         <v-card-text class="list">
-          <ItemRow v-for="item in shown" :key="item.number" :item="item" :org="org" detailed />
+          <ItemRow v-for="item in shown" :key="item.number" :item="item" detailed />
           <v-alert v-if="state === 'closed' && current.error" type="error" density="compact" variant="tonal" :text="current.error" />
           <p v-if="!shown.length && (state === 'open' || current.total !== null)" class="text-medium-emphasis px-2">
             {{ items.length ? 'Nothing matches' : `No ${state} items` }}

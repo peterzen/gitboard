@@ -6,7 +6,6 @@ import RepoCard from './RepoCard.vue'
 
 const props = defineProps<{
   repos: RepoState[]
-  org: string
   attention: boolean
   loaded: boolean
 }>()
@@ -20,7 +19,7 @@ const shown = computed(() =>
 
 <template>
   <section aria-label="Repos" class="repo-grid">
-    <RepoCard v-for="repo in shown" :key="repo.name" :repo="repo" :org="org" :attention="attention" />
+    <RepoCard v-for="repo in shown" :key="repo.name" :repo="repo" :attention="attention" />
     <p v-if="!loaded" class="text-medium-emphasis">Loading…</p>
     <p v-else-if="!repos.length">No repos selected. Choose some from the Repos menu.</p>
     <p v-else-if="!shown.length">Nothing needs attention.</p>

@@ -17,7 +17,6 @@ import SplitButton from './SplitButton.vue'
 
 const props = defineProps<{
   detail: PrDetail
-  org: string
   pending: string | null
   error: ApiFailure | null
   run: Run
@@ -124,7 +123,7 @@ function changeStatus() {
       <p class="mb-2">{{ detail.headRef }} → {{ detail.baseRef }}</p>
       <p class="mb-4">
         <v-btn
-          :href="changesUrl(org, detail.repo, detail.number)"
+          :href="changesUrl(detail.repo, detail.number)"
           target="_blank"
           rel="noopener"
           color="primary"
@@ -226,7 +225,6 @@ function changeStatus() {
     :method="method"
     :method-name="merging === 'auto' ? `${autoName(method)} for` : METHODS[method]"
     :auto="merging === 'auto'"
-    :org="org"
     :pending="pending"
     :error="error"
     :run="run"

@@ -21,10 +21,10 @@ let sources: FakeSource[]
 let board: BoardConnection
 
 const live: Health = { state: 'live', reason: null, lastContactAt: null, quota: null }
-const api: RepoState = { name: 'api', prs: [], issues: [], error: null, loaded: true }
+const api: RepoState = { name: 'o/api', prs: [], issues: [], error: null, loaded: true }
 const snapshot = (o: Partial<Snapshot> = {}): ServerMessage => ({
   type: 'snapshot',
-  snapshot: { org: 'o', repos: [api], feed: [], unread: {}, health: live, ...o },
+  snapshot: { repos: [api], feed: [], unread: {}, health: live, ...o },
 })
 
 beforeEach(() => {
@@ -41,22 +41,21 @@ it('applies snapshot, repo and feed messages', () => {
   expect(board.loaded.value).toBe(false)
   sources[0]!.send(snapshot({ feed: [makeEvent({ number: 1 })] }))
   sources[0]!.send({ type: 'repo', repo: { ...api, issues: [makeIssue()] } })
-  sources[0]!.send({ type: 'repo', repo: { ...api, name: 'web' } })
+  sources[0]!.send({ type: 'repo', repo: { ...api, name: 'o/web' } })
   sources[0]!.send({ type: 'feed', events: [makeEvent({ number: 9, at: '2026-12-28T12:00:00Z' })] })
   expect(board.loaded.value).toBe(true)
-  expect(board.org.value).toBe('o')
   expect(board.repos.value.map(r => [r.name, r.issues.length])).toEqual([
-    ['api', 1],
-    ['web', 0],
+    ['o/api', 1],
+    ['o/web', 0],
   ])
   expect(board.feed.value.map(e => e.number)).toEqual([9, 1])
 })
 it("replaces one repo's flags", () => {
   const flags = [makeUnread({ comments: 1 })]
-  sources[0]!.send(snapshot({ unread: { api: flags, web: flags } }))
-  expect(board.unread.value).toEqual({ api: flags, web: flags })
-  sources[0]!.send({ type: 'unread', repo: 'api', items: [] })
-  expect(board.unread.value).toEqual({ api: [], web: flags })
+  sources[0]!.send(snapshot({ unread: { 'o/api': flags, 'o/web': flags } }))
+  expect(board.unread.value).toEqual({ 'o/api': flags, 'o/web': flags })
+  sources[0]!.send({ type: 'unread', repo: 'o/api', items: [] })
+  expect(board.unread.value).toEqual({ 'o/api': [], 'o/web': flags })
 })
 it('orders late events by time and caps the feed at 500', () => {
   const old = Array.from({ length: 500 }, (_, i) => makeEvent({ number: i, at: new Date(1e12 + i * 1000).toISOString() }))

@@ -25,14 +25,14 @@ export interface RunningServer {
 
 export async function startServer(config: Config): Promise<RunningServer> {
   const gh = createGitHub(config)
-  const board = createBoard(config.org)
+  const board = createBoard()
   const db = openDatabase(config.dataDir)
   const tracker = createTracker({ db, onChange: board.setUnread })
-  const sync = createSync({ gh, board, tracker, org: config.org, minIntervalMs: config.refreshMs })
+  const sync = createSync({ gh, board, tracker, minIntervalMs: config.refreshMs })
 
   const api = createApi({ config, gh, board, sync, tracker })
   if (existsSync(WEB_ROOT)) api.use('/*', serveStatic({ root: WEB_ROOT }))
-  const webhooks = createWebhookApp({ secret: config.webhookSecret, org: config.org, sync, board })
+  const webhooks = createWebhookApp({ secret: config.webhookSecret, sync, board })
 
   const selected = await loadSelection(config.dataDir)
   const dashboard = await listen(api, config.host, config.port).catch(e => {

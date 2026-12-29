@@ -7,7 +7,7 @@ export type ModalRoute = OpenModal | null
 
 /** The open modal lives in the address bar, so it can be linked to and reloaded. */
 export function routeFor(hash: string): ModalRoute {
-  const [, repo, view, number] = /^#\/([\w.-]+)\/(pr|issue|all)(?:\/([1-9]\d*))?$/.exec(hash) ?? []
+  const [, repo, view, number] = /^#\/([\w.-]+\/[\w.-]+)\/(pr|issue|all)(?:\/([1-9]\d*))?$/.exec(hash) ?? []
   if (!repo) return null
   if (view === 'all') return number ? null : { repo, view }
   return number ? { repo, view: view as 'pr' | 'issue', number: Number(number) } : null

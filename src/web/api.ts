@@ -62,7 +62,9 @@ function parseJson(text: string): unknown {
   }
 }
 
-const item = (repo: string, number: number) => `/items/${encodeURIComponent(repo)}/${number}`
+/** `owner/name` as two parts of a path. */
+const path = (repo: string) => repo.split('/').map(encodeURIComponent).join('/')
+const item = (repo: string, number: number) => `/items/${path(repo)}/${number}`
 const act = (repo: string, number: number, action: string, body: unknown) =>
   request(ItemReply, 'POST', `${item(repo, number)}/${action}`, body)
 
@@ -79,15 +81,15 @@ export const api = {
   },
   closed: (repo: string, kind: ItemKind, after: string | null) => {
     const query = new URLSearchParams({ kind, ...(after !== null && { after }) })
-    return request(ClosedPage, 'GET', `/closed/${encodeURIComponent(repo)}?${query}`)
+    return request(ClosedPage, 'GET', `/closed/${path(repo)}?${query}`)
   },
-  pickers: (repo: string) => request(Pickers, 'GET', `/pickers/${encodeURIComponent(repo)}`),
+  pickers: (repo: string) => request(Pickers, 'GET', `/pickers/${path(repo)}`),
   labels: (repo: string, number: number, body: ChangeBody) => act(repo, number, 'labels', body),
   assignees: (repo: string, number: number, body: ChangeBody) => act(repo, number, 'assignees', body),
   body: (repo: string, number: number, body: EditBody) => act(repo, number, 'body', body),
   comment: (repo: string, number: number, body: CommentBody) => act(repo, number, 'comment', body),
   upload: (repo: string, image: File) =>
-    request(Uploaded, 'POST', `/uploads/${encodeURIComponent(repo)}?${new URLSearchParams({ name: image.name })}`, image),
+    request(Uploaded, 'POST', `/uploads/${path(repo)}?${new URLSearchParams({ name: image.name })}`, image),
   close: (repo: string, number: number, body: CloseBody) => act(repo, number, 'close', body),
   reopen: (repo: string, number: number, body: ReopenBody) => act(repo, number, 'reopen', body),
   draft: (repo: string, number: number, body: DraftBody) => act(repo, number, 'draft', body),

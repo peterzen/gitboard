@@ -31,7 +31,7 @@ it.each([makeIssueDetail({ body: 'Old\r\ntext' }), makePrDetail({ body: 'Old\r\n
     await w.get(field).setValue('New')
     await w.get(save).trigger('click')
     await settle()
-    expect(body).toHaveBeenCalledExactlyOnceWith('api', detail.number, { kind: detail.kind, body: 'New', was: 'Old\r\ntext' })
+    expect(body).toHaveBeenCalledExactlyOnceWith('o/api', detail.number, { kind: detail.kind, body: 'New', was: 'Old\r\ntext' })
     expect(w.find(field).exists()).toBe(false)
   },
 )
@@ -64,5 +64,5 @@ it("shows someone else's edit before replacing it", async () => {
   await w.findAll('button').find(b => b.text() === 'Replace it with mine')!.trigger('click')
   await w.get(save).trigger('click')
   await settle()
-  expect(body).toHaveBeenCalledWith('api', 88, { kind: 'issue', body: 'Mine', was: 'Theirs' })
+  expect(body).toHaveBeenCalledWith('o/api', 88, { kind: 'issue', body: 'Mine', was: 'Theirs' })
 })

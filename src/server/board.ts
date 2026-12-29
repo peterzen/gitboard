@@ -28,7 +28,7 @@ export interface Board {
 const newestFirst = <T extends { updatedAt: string }>(items: T[]) =>
   [...items].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
 
-export function createBoard(org: string): Board {
+export function createBoard(): Board {
   const repos = new Map<string, RepoState>()
   const subscribers = new Set<(m: ServerMessage) => void>()
   const unread = new Map<string, Unread[]>()
@@ -39,7 +39,6 @@ export function createBoard(org: string): Board {
     for (const fn of subscribers) fn(m)
   }
   const snapshot = (): Snapshot => ({
-    org,
     repos: [...repos.values()],
     feed,
     unread: Object.fromEntries(unread),

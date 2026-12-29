@@ -2,7 +2,6 @@ import { z } from 'zod'
 
 export interface Config {
   token: string
-  org: string
   webhookSecret: string
   host: string
   port: number
@@ -23,7 +22,6 @@ const port = (fallback: number) => z.coerce.number().int().min(0).max(65535).def
 
 const Env = z.object({
   GITHUB_TOKEN: required,
-  GITHUB_ORG: required,
   GITHUB_WEBHOOK_SECRET: required,
   HOST: z.string().default('127.0.0.1'),
   PORT: port(4000),
@@ -51,7 +49,6 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
   const extra = e.ALLOWED_HOSTS.split(',').map(h => h.trim().toLowerCase()).filter(Boolean)
   return {
     token: e.GITHUB_TOKEN,
-    org: e.GITHUB_ORG,
     webhookSecret: e.GITHUB_WEBHOOK_SECRET,
     host: e.HOST,
     port: e.PORT,

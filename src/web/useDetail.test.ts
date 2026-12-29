@@ -16,10 +16,10 @@ const issueReply = (o: Partial<IssueDetail> = {}, activityId = 0) => makeReply(m
 const prReply = (o: Partial<PrDetail> = {}, activityId = 0) => makeReply(makePrDetail(o), activityId)
 let viewed: MockInstance<typeof api.viewed>
 const board = (issues = [makeIssue()]) => {
-  repos.value = [{ name: 'api', prs: [], issues, error: null, loaded: true }]
+  repos.value = [{ name: 'o/api', prs: [], issues, error: null, loaded: true }]
 }
 let scope: EffectScope
-const use = (kind: 'pr' | 'issue' = 'issue') => scope.run(() => useDetail('api', kind === 'pr' ? 412 : 88, kind))!
+const use = (kind: 'pr' | 'issue' = 'issue') => scope.run(() => useDetail('o/api', kind === 'pr' ? 412 : 88, kind))!
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -143,8 +143,8 @@ it('reports the first view, then only new activity', async () => {
   await reload()
   await reload()
   expect(viewed.mock.calls).toEqual([
-    ['api', 88, 5],
-    ['api', 88, 6],
+    ['o/api', 88, 5],
+    ['o/api', 88, 6],
   ])
 })
 it('waits until the tab is visible, unless closed by then', async () => {
@@ -167,10 +167,10 @@ it('reloads an open item when newer activity arrives', async () => {
   const load = vi.spyOn(api, 'detail').mockResolvedValue(issueReply({}, 5))
   use()
   await flushPromises()
-  unread.value = { api: [makeUnread({ activityId: 5 })] } // already shown
+  unread.value = { 'o/api': [makeUnread({ activityId: 5 })] } // already shown
   await flushPromises()
   expect(load).toHaveBeenCalledTimes(1)
-  unread.value = { api: [makeUnread({ activityId: 6 })] }
+  unread.value = { 'o/api': [makeUnread({ activityId: 6 })] }
   await flushPromises()
   expect(load).toHaveBeenCalledTimes(2)
 })
@@ -190,7 +190,7 @@ it('loads again when newer activity arrived during a load, but only once for eac
     .mockReturnValueOnce(new Promise(r => (finish = r)))
     .mockImplementation(async () => issueReply({}, 5))
   use()
-  unread.value = { api: [makeUnread({ activityId: 6 })] }
+  unread.value = { 'o/api': [makeUnread({ activityId: 6 })] }
   await flushPromises()
   expect(load).toHaveBeenCalledTimes(1)
   finish(issueReply({}, 5))

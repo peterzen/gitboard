@@ -31,8 +31,8 @@ const EVENTS: Record<string, z.ZodType<Target>> = {
 }
 
 /** The only app exposed to the internet. A delivery says what to look at; its contents are never shown. */
-export function createWebhookApp(deps: { secret: string; org: string; sync: Sync; board: Board }): Hono {
-  const { secret, org, sync, board } = deps
+export function createWebhookApp(deps: { secret: string; sync: Sync; board: Board }): Hono {
+  const { secret, sync, board } = deps
   const seen = new Set<string>()
   const app = new Hono()
 
@@ -55,21 +55,23 @@ export function createWebhookApp(deps: { secret: string; org: string; sync: Sync
 
     const body = parseJson(raw)
     const source = Repository.safeParse(body).data?.repository
-    if (source && source.owner.login.toLowerCase() !== org.toLowerCase()) return
-    if (source && !sync.repos().includes(source.name)) return
+    // GitHub ignores case in names. From here on, the selected spelling is used.
+    const full = source && `${source.owner.login}/${source.name}`.toLowerCase()
+    const repo = sync.repos().find(r => r.toLowerCase() === full)
+    if (source && !repo) return
     const target = schema.safeParse(body).data
-    if (!source || !target) {
+    if (!repo || !target) {
       console.warn(`Couldn't read webhook ${event} (delivery ${delivery})`)
-      if (source) void sync.refreshRepo(source.name)
+      if (repo) void sync.refreshRepo(repo)
       return
     }
 
-    sync.noteWebhook(source.name)
+    sync.noteWebhook(repo)
     if ('numbers' in target) {
-      for (const n of target.numbers) void sync.syncItem(source.name, n)
+      for (const n of target.numbers) void sync.syncItem(repo, n)
     } else {
-      const number = board.findPrByHead(source.name, target.sha)
-      if (number !== null) void sync.syncItem(source.name, number)
+      const number = board.findPrByHead(repo, target.sha)
+      if (number !== null) void sync.syncItem(repo, number)
     }
   }
 

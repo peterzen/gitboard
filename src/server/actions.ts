@@ -47,8 +47,8 @@ const INPUT_TYPES = {
   disablePullRequestAutoMerge: 'DisablePullRequestAutoMergeInput',
 } as const
 
-export function createActions(deps: { gh: GitHub; org: string; sync: Sync; tracker: Tracker }): Actions {
-  const { gh, org, sync, tracker } = deps
+export function createActions(deps: { gh: GitHub; sync: Sync; tracker: Tracker }): Actions {
+  const { gh, sync, tracker } = deps
   const mutate = (name: keyof typeof INPUT_TYPES, input: Record<string, unknown>) =>
     gh.query(
       z.unknown(),
@@ -58,7 +58,7 @@ export function createActions(deps: { gh: GitHub; org: string; sync: Sync; track
 
   async function detail(repo: string, number: number, kind: ItemKind): Promise<ItemReply> {
     const before = tracker.latest(repo, number)
-    const loaded = await (kind === 'pr' ? fetchPrDetail(gh, org, repo, number) : fetchIssueDetail(gh, org, repo, number))
+    const loaded = await (kind === 'pr' ? fetchPrDetail(gh, repo, number) : fetchIssueDetail(gh, repo, number))
     const activityId = tracker.observeItem({ item: loaded, comments: loaded.comments }, 'detail', before)
     return { ...loaded, activityId }
   }
@@ -102,7 +102,7 @@ export function createActions(deps: { gh: GitHub; org: string; sync: Sync; track
       throw new ActionError({ code: 'rejected', message: "An issue can't be a duplicate of itself" })
     }
     try {
-      return (await fetchIssueDetail(gh, org, repo, duplicateOf)).id
+      return (await fetchIssueDetail(gh, repo, duplicateOf)).id
     } catch (e) {
       if (e instanceof GitHubError && e.kind === 'not_found') {
         throw new ActionError({ code: 'rejected', message: `Issue #${duplicateOf} doesn't exist in ${repo}` })
@@ -174,7 +174,7 @@ export function createActions(deps: { gh: GitHub; org: string; sync: Sync; track
       }),
 
     async merge(repo, number, body) {
-      const pr = await fetchPrDetail(gh, org, repo, number)
+      const pr = await fetchPrDetail(gh, repo, number)
       checkSeen(pr, body)
       // Checked here, not only on the page: GitHub may let an admin's token skip branch rules.
       const gate = mergeGate(pr)
@@ -189,7 +189,7 @@ export function createActions(deps: { gh: GitHub; org: string; sync: Sync; track
       if (!body.enabled) {
         return change(repo, number, 'pr', null, id => mutate('disablePullRequestAutoMerge', { pullRequestId: id }))
       }
-      const pr = await fetchPrDetail(gh, org, repo, number)
+      const pr = await fetchPrDetail(gh, repo, number)
       checkSeen(pr, body)
       if (!canAutoMerge(pr)) throw new ActionError({ code: 'blocked', message: NO_AUTO_MERGE })
       checkMethod(pr, body)

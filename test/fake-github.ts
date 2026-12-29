@@ -76,12 +76,12 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
   }
 
   function answer(operation: string, v: Raw): Raw | null {
-    if (operation === 'OrgRepos') {
-      const list = [...repos].map(([name, r]) => ({ name, isArchived: r.isArchived }))
-      return { organization: { repositories: paged(list, 100, v.after) } }
+    if (operation === 'Repos') {
+      const list = [...repos].map(([nameWithOwner, r]) => ({ nameWithOwner, isArchived: r.isArchived }))
+      return { viewer: { repositories: paged(list, 100, v.after) } }
     }
-    const repo = repos.get(v.repo)
-    if (v.repo !== undefined && !repo) return null
+    const repo = repos.get(`${v.owner}/${v.name}`)
+    if (v.owner !== undefined && !repo) return null
     const items = [...(repo?.items.values() ?? [])].map(complete)
     const item = repo?.items.has(v.number) ? complete(repo.items.get(v.number)!) : null
     const recent = [...items].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))

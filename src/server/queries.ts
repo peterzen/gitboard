@@ -235,26 +235,39 @@ const toTalk = (n: {
 
 // ---- Repos ----
 
-export async function listOrgRepos(gh: GitHub, org: string): Promise<string[]> {
+/** Splits `owner/name` into the variables a query needs. */
+function split(repo: string) {
+  const [owner, name] = repo.split('/')
+  return { owner, name }
+}
+
+/** Every repo the token's user owns, collaborates on or reaches through an organization. */
+export async function listRepos(gh: GitHub): Promise<string[]> {
   const schema = z.object({
-    organization: z.object({ repositories: page(z.object({ name: z.string(), isArchived: z.boolean() })) }),
+    viewer: z.object({ repositories: page(z.object({ nameWithOwner: z.string(), isArchived: z.boolean() })) }),
   })
   const names: string[] = []
   let after: string | null = null
   do {
+    // ownerAffiliations is needed: its default leaves out organization repos.
     const data: z.infer<typeof schema> = await gh.query(
       schema,
-      `query OrgRepos($org: String!, $after: String) {
-        organization(login: $org) {
-          repositories(first: 100, after: $after, orderBy: { field: NAME, direction: ASC }) {
-            nodes { name isArchived } ${PAGE_INFO}
+      `query Repos($after: String) {
+        viewer {
+          repositories(
+            first: 100, after: $after,
+            affiliations: [OWNER, COLLABORATOR, ORGANIZATION_MEMBER],
+            ownerAffiliations: [OWNER, COLLABORATOR, ORGANIZATION_MEMBER],
+            orderBy: { field: NAME, direction: ASC }
+          ) {
+            nodes { nameWithOwner isArchived } ${PAGE_INFO}
           }
         }
       }`,
-      { org, after },
+      { after },
     )
-    const { nodes: found, pageInfo } = data.organization.repositories
-    for (const r of found ?? []) if (r && !r.isArchived) names.push(r.name)
+    const { nodes: found, pageInfo } = data.viewer.repositories
+    for (const r of found ?? []) if (r && !r.isArchived) names.push(r.nameWithOwner)
     after = pageInfo.hasNextPage ? pageInfo.endCursor : null
   } while (after)
   return names.sort((a, b) => a.localeCompare(b))
@@ -271,12 +284,12 @@ const RepoBoard = z.object({
 
 // One query per repo. Later pages reuse it, leaving out the lists that are finished.
 const REPO_BOARD = `query RepoBoard(
-  $org: String!, $repo: String!, $since: DateTime!,
+  $owner: String!, $name: String!, $since: DateTime!,
   $openPrsAfter: String, $openIssuesAfter: String, $recentPrsAfter: String, $recentIssuesAfter: String,
   $wantOpenPrs: Boolean!, $wantOpenIssues: Boolean!, $wantRecentPrs: Boolean!, $wantRecentIssues: Boolean!
 ) {
   rateLimit { cost }
-  repository(owner: $org, name: $repo, followRenames: false) {
+  repository(owner: $owner, name: $name, followRenames: false) {
     openPrs: pullRequests(first: 25, after: $openPrsAfter, states: OPEN, orderBy: { field: CREATED_AT, direction: DESC })
       @include(if: $wantOpenPrs) { nodes { ...PrFields ...PrTalk } ${PAGE_INFO} }
     openIssues: issues(first: 25, after: $openIssuesAfter, states: OPEN, orderBy: { field: CREATED_AT, direction: DESC })
@@ -293,7 +306,6 @@ ${EVENT_FRAGMENTS}`
 
 export async function fetchRepo(
   gh: GitHub,
-  org: string,
   repo: string,
   since: Date,
 ): Promise<{ prs: Pr[]; issues: Issue[]; events: FeedEvent[]; comments: Map<number, CommentRef[]> }> {
@@ -312,8 +324,7 @@ export async function fetchRepo(
 
   while (Object.values(want).some(Boolean)) {
     const { repository: r } = await gh.query(RepoBoard, REPO_BOARD, {
-      org,
-      repo,
+      ...split(repo),
       since: since.toISOString(),
       openPrsAfter: cursors.openPrs,
       openIssuesAfter: cursors.openIssues,
@@ -350,13 +361,13 @@ export async function fetchRepo(
 }
 
 /** The number GitHub's upload service knows the repo by. */
-export async function fetchRepoId(gh: GitHub, org: string, repo: string): Promise<number> {
+export async function fetchRepoId(gh: GitHub, repo: string): Promise<number> {
   const { repository } = await gh.query(
     z.object({ repository: z.object({ databaseId: z.number() }) }),
-    `query RepoId($org: String!, $repo: String!) {
-      repository(owner: $org, name: $repo, followRenames: false) { databaseId }
+    `query RepoId($owner: String!, $name: String!) {
+      repository(owner: $owner, name: $name, followRenames: false) { databaseId }
     }`,
-    { org, repo },
+    split(repo),
   )
   return repository.databaseId
 }
@@ -368,16 +379,15 @@ const CLOSED_PAGE = 50
 /** One page of closed items. The board holds only open ones, so these are fetched when asked for. */
 export async function fetchClosed(
   gh: GitHub,
-  org: string,
   repo: string,
   kind: ItemKind,
   after: string | null,
 ): Promise<ClosedPage> {
   const total = { totalCount: z.number() }
   const list = (field: string, states: string, fields: string) => `(
-      $org: String!, $repo: String!, $after: String
+      $owner: String!, $name: String!, $after: String
     ) {
-      repository(owner: $org, name: $repo, followRenames: false) {
+      repository(owner: $owner, name: $name, followRenames: false) {
         list: ${field}(first: ${CLOSED_PAGE}, after: $after, states: ${states}, orderBy: { field: UPDATED_AT, direction: DESC }) {
           totalCount nodes { ...${fields} } ${PAGE_INFO}
         }
@@ -391,7 +401,7 @@ export async function fetchClosed(
     total: l.totalCount,
     next: l.pageInfo.hasNextPage ? l.pageInfo.endCursor : null,
   })
-  const variables = { org, repo, after }
+  const variables = { ...split(repo), after }
   if (kind === 'pr') {
     const schema = z.object({ repository: z.object({ list: page(PrNode).extend(total) }) })
     const query = `query ClosedPrs${list('pullRequests', '[CLOSED, MERGED]', 'PrFields')} ${PR_FIELDS}`
@@ -415,15 +425,14 @@ const Item = z.object({
 
 export async function fetchItem(
   gh: GitHub,
-  org: string,
   repo: string,
   number: number,
 ): Promise<{ item: Pr | Issue; events: FeedEvent[]; comments: CommentRef[] } | null> {
   try {
     const data = await gh.query(
       Item,
-      `query Item($org: String!, $repo: String!, $number: Int!) {
-        repository(owner: $org, name: $repo, followRenames: false) {
+      `query Item($owner: String!, $name: String!, $number: Int!) {
+        repository(owner: $owner, name: $name, followRenames: false) {
           issueOrPullRequest(number: $number) {
             ... on PullRequest { ...PrFields ...PrTalk ...PrEvents }
             ... on Issue { ...IssueFields ...IssueTalk ...IssueEvents }
@@ -433,7 +442,7 @@ export async function fetchItem(
       ${ITEM_FRAGMENTS}
       ${TALK_FRAGMENTS}
       ${EVENT_FRAGMENTS}`,
-      { org, repo, number },
+      { ...split(repo), number },
     )
     const n = data.repository.issueOrPullRequest
     if (!n) return null
@@ -454,9 +463,9 @@ const CommentNode = CommentRefNode.extend({ body: z.string() })
 const toComment = (c: z.infer<typeof CommentNode>): Comment => ({ ...toCommentRef(c), body: c.body })
 const Links = nodes(z.object({ number: z.number(), repository: z.object({ nameWithOwner: z.string() }) }))
 /** Links can point to other repos, where the number would mean something else. */
-const inRepo = (links: z.infer<typeof Links> | null, org: string, repo: string) =>
+const inRepo = (links: z.infer<typeof Links> | null, repo: string) =>
   (links ?? [])
-    .filter(l => l.repository.nameWithOwner.toLowerCase() === `${org}/${repo}`.toLowerCase())
+    .filter(l => l.repository.nameWithOwner.toLowerCase() === repo.toLowerCase())
     .map(l => l.number)
 
 const CheckNode = z
@@ -512,7 +521,7 @@ const PrDetailNode = PrNode.extend({
   viewerCanDisableAutoMerge: z.boolean(),
 })
 
-export async function fetchPrDetail(gh: GitHub, org: string, repo: string, number: number): Promise<PrDetail> {
+export async function fetchPrDetail(gh: GitHub, repo: string, number: number): Promise<PrDetail> {
   const { repository: r } = await gh.query(
     z.object({
       repository: z.object({
@@ -523,8 +532,8 @@ export async function fetchPrDetail(gh: GitHub, org: string, repo: string, numbe
         pullRequest: PrDetailNode,
       }),
     }),
-    `query PrDetail($org: String!, $repo: String!, $number: Int!) {
-      repository(owner: $org, name: $repo, followRenames: false) {
+    `query PrDetail($owner: String!, $name: String!, $number: Int!) {
+      repository(owner: $owner, name: $name, followRenames: false) {
         mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed viewerDefaultMergeMethod
         pullRequest(number: $number) {
           ...PrFields
@@ -550,7 +559,7 @@ export async function fetchPrDetail(gh: GitHub, org: string, repo: string, numbe
       }
     }
     ${PR_FIELDS}`,
-    { org, repo, number },
+    { ...split(repo), number },
   )
   const n = r.pullRequest
   const commit = n.commits.nodes[0]?.commit
@@ -579,7 +588,7 @@ export async function fetchPrDetail(gh: GitHub, org: string, repo: string, numbe
     checkRuns: n.statusCheckRollup?.contexts ?? [],
     reviews: (n.latestOpinionatedReviews ?? []).map(v => ({ author: login(v.author), state: v.state })),
     comments: [...n.comments.map(toComment), ...toReviews(n.reviews)].sort(byTime).slice(-50),
-    linkedIssues: inRepo(n.closingIssuesReferences, org, repo),
+    linkedIssues: inRepo(n.closingIssuesReferences, repo),
     mergeMethods,
     mergeQueue: n.mergeQueue !== null,
     autoMerge: n.autoMergeRequest && {
@@ -591,7 +600,7 @@ export async function fetchPrDetail(gh: GitHub, org: string, repo: string, numbe
   }
 }
 
-export async function fetchIssueDetail(gh: GitHub, org: string, repo: string, number: number): Promise<IssueDetail> {
+export async function fetchIssueDetail(gh: GitHub, repo: string, number: number): Promise<IssueDetail> {
   const { repository: r } = await gh.query(
     z.object({
       repository: z.object({
@@ -603,8 +612,8 @@ export async function fetchIssueDetail(gh: GitHub, org: string, repo: string, nu
         }),
       }),
     }),
-    `query IssueDetail($org: String!, $repo: String!, $number: Int!) {
-      repository(owner: $org, name: $repo, followRenames: false) {
+    `query IssueDetail($owner: String!, $name: String!, $number: Int!) {
+      repository(owner: $owner, name: $name, followRenames: false) {
         issue(number: $number) {
           ...IssueFields
           id body
@@ -614,7 +623,7 @@ export async function fetchIssueDetail(gh: GitHub, org: string, repo: string, nu
       }
     }
     ${ISSUE_FIELDS}`,
-    { org, repo, number },
+    { ...split(repo), number },
   )
   const n = r.issue
   return {
@@ -622,7 +631,7 @@ export async function fetchIssueDetail(gh: GitHub, org: string, repo: string, nu
     id: n.id,
     body: n.body,
     comments: n.comments.map(toComment),
-    linkedPrs: inRepo(n.closedByPullRequestsReferences, org, repo),
+    linkedPrs: inRepo(n.closedByPullRequestsReferences, repo),
   }
 }
 
@@ -630,19 +639,17 @@ export async function fetchIssueDetail(gh: GitHub, org: string, repo: string, nu
 
 export async function fetchPickers(
   gh: GitHub,
-  org: string,
   repo: string,
 ): Promise<{ labels: Label[]; assignable: User[] }> {
   const [labels, assignable] = await Promise.all([
-    all(gh, org, repo, 'PickerLabels', 'labels', 'id name color', Label),
-    all(gh, org, repo, 'PickerUsers', 'assignableUsers', 'id login', User),
+    all(gh, repo, 'PickerLabels', 'labels', 'id name color', Label),
+    all(gh, repo, 'PickerUsers', 'assignableUsers', 'id login', User),
   ])
   return { labels, assignable }
 }
 
 async function all<T>(
   gh: GitHub,
-  org: string,
   repo: string,
   operation: string,
   field: string,
@@ -655,12 +662,12 @@ async function all<T>(
   do {
     const data: z.infer<typeof schema> = await gh.query(
       schema,
-      `query ${operation}($org: String!, $repo: String!, $after: String) {
-        repository(owner: $org, name: $repo, followRenames: false) {
+      `query ${operation}($owner: String!, $name: String!, $after: String) {
+        repository(owner: $owner, name: $name, followRenames: false) {
           list: ${field}(first: 100, after: $after) { nodes { ${selection} } ${PAGE_INFO} }
         }
       }`,
-      { org, repo, after },
+      { ...split(repo), after },
     )
     const list = data.repository.list
     for (const n of list?.nodes ?? []) if (n) found.push(n as T)

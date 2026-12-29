@@ -24,7 +24,7 @@ const test = base.extend<{ config: Partial<Config>; server: TestServer; problems
   ],
 })
 
-const card = (page: Page) => page.locator('[data-repo="api"]')
+const card = (page: Page) => page.locator('[data-repo="o/api"]')
 const chip = (page: Page) => page.getByRole('status')
 const ready = async (page: Page, url: string) => {
   await page.goto(url)
@@ -33,7 +33,7 @@ const ready = async (page: Page, url: string) => {
 
 test('a webhook reaches the feed and card without a reload', async ({ page, server }) => {
   await ready(page, server.url)
-  server.fake.addIssue('api', { number: 9, title: 'Fresh issue' })
+  server.fake.addIssue('o/api', { number: 9, title: 'Fresh issue' })
   await server.webhook('issues', { issue: { number: 9 } })
   await expect(page.getByRole('region', { name: 'Feed' })).toContainText('Issue #9 opened')
   await expect(card(page)).toContainText('Fresh issue')
@@ -59,7 +59,7 @@ test('reconnects by itself after the server restarts', async ({ page, server, pr
 })
 
 test('merge from the modal', async ({ page, server }) => {
-  server.fake.addPr('api', { number: 412, title: 'Fix auth' })
+  server.fake.addPr('o/api', { number: 412, title: 'Fix auth' })
   await ready(page, server.url)
   await page.getByRole('link', { name: 'Fix auth' }).last().click()
   await expect(page.getByRole('link', { name: 'Review changes ↗' })).toHaveAttribute(
@@ -75,8 +75,8 @@ test('merge from the modal', async ({ page, server }) => {
 })
 
 test('auto-merge can be turned on while checks run, and cancelled', async ({ page, server }) => {
-  server.fake.addPr('api', { number: 412, title: 'Fix auth', mergeStateStatus: 'BLOCKED', viewerCanEnableAutoMerge: true })
-  await page.goto(`${server.url}/#/api/pr/412`)
+  server.fake.addPr('o/api', { number: 412, title: 'Fix auth', mergeStateStatus: 'BLOCKED', viewerCanEnableAutoMerge: true })
+  await page.goto(`${server.url}/#/o/api/pr/412`)
   await page.getByRole('button', { name: 'Enable auto-merge (squash)' }).click()
   await page.getByRole('button', { name: 'Confirm auto-merge' }).click()
   await expect(page.getByText('Auto-merge (squash) turned on by @me')).toBeVisible()
@@ -85,11 +85,11 @@ test('auto-merge can be turned on while checks run, and cancelled', async ({ pag
 })
 
 test('a picker opens with its search focused and the selected items first', async ({ page, server }) => {
-  const repo = server.fake.repos.get('api')!
+  const repo = server.fake.repos.get('o/api')!
   repo.labels = ['auth', 'bug', 'ui'].map(name => ({ id: name, name, color: 'd73a4a' }))
   repo.users = ['ana', 'sam'].map(login => ({ id: login, login }))
-  server.fake.addIssue('api', { number: 88, labels: { nodes: [repo.labels[2]] }, assignees: { nodes: [repo.users[1]] } })
-  await page.goto(`${server.url}/#/api/issue/88`)
+  server.fake.addIssue('o/api', { number: 88, labels: { nodes: [repo.labels[2]] }, assignees: { nodes: [repo.users[1]] } })
+  await page.goto(`${server.url}/#/o/api/issue/88`)
   const names = () => page.getByRole('checkbox').evaluateAll(boxes => boxes.map(b => b.getAttribute('aria-label')))
   for (const [title, order] of [['tags', ['ui', 'auth', 'bug']], ['assignees', ['sam', 'ana']]] as const) {
     await page.getByRole('button', { name: `Edit ${title}` }).click()
@@ -108,8 +108,8 @@ test('a picker opens with its search focused and the selected items first', asyn
 })
 
 test('a draft can be marked ready, and turned back into a draft', async ({ page, server }) => {
-  server.fake.addPr('api', { number: 412, isDraft: true })
-  await page.goto(`${server.url}/#/api/pr/412`)
+  server.fake.addPr('o/api', { number: 412, isDraft: true })
+  await page.goto(`${server.url}/#/o/api/pr/412`)
   const dialog = page.getByRole('dialog')
   await expect(dialog).toContainText('DRAFT')
   await page.getByRole('button', { name: 'Ready for review' }).click()
@@ -123,8 +123,8 @@ test('a draft can be marked ready, and turned back into a draft', async ({ page,
 })
 
 test('an outdated branch can be rebased', async ({ page, server }) => {
-  server.fake.addPr('api', { number: 412, mergeStateStatus: 'BEHIND' })
-  await page.goto(`${server.url}/#/api/pr/412`)
+  server.fake.addPr('o/api', { number: 412, mergeStateStatus: 'BEHIND' })
+  await page.goto(`${server.url}/#/o/api/pr/412`)
   await page.getByRole('button', { name: 'Choose update method' }).click()
   await page.getByText('Update with rebase').click()
   await page.getByRole('button', { name: 'Rebase branch' }).click()
@@ -134,9 +134,9 @@ test('an outdated branch can be rebased', async ({ page, server }) => {
 })
 
 test('a cancelled tag edit is forgotten, and a saved one is applied', async ({ page, server }) => {
-  server.fake.repos.get('api')!.labels = [{ id: 'L1', name: 'bug', color: 'd73a4a' }]
-  server.fake.addIssue('api', { number: 88 })
-  await page.goto(`${server.url}/#/api/issue/88`)
+  server.fake.repos.get('o/api')!.labels = [{ id: 'L1', name: 'bug', color: 'd73a4a' }]
+  server.fake.addIssue('o/api', { number: 88 })
+  await page.goto(`${server.url}/#/o/api/issue/88`)
   const edit = page.getByRole('button', { name: 'Edit tags' })
   const bug = page.getByRole('checkbox', { name: 'bug' })
   await edit.click()
@@ -153,8 +153,8 @@ test('a cancelled tag edit is forgotten, and a saved one is applied', async ({ p
 })
 
 test('a description can be edited, and Esc keeps a changed draft', async ({ page, server }) => {
-  server.fake.addIssue('api', { number: 88, body: 'Old **text**\r\nline' })
-  await page.goto(`${server.url}/#/api/issue/88`)
+  server.fake.addIssue('o/api', { number: 88, body: 'Old **text**\r\nline' })
+  await page.goto(`${server.url}/#/o/api/issue/88`)
   const dialog = page.getByRole('dialog')
   const field = page.getByRole('textbox', { name: 'Description' })
   const edit = page.getByRole('button', { name: 'Edit description' })
@@ -177,11 +177,11 @@ test('a description can be edited, and Esc keeps a changed draft', async ({ page
 
 test('the side list stays in view, and comes first on a narrow screen', async ({ page, server }) => {
   const body = 'A long line\n\n'.repeat(100)
-  server.fake.addPr('api', { number: 412, body })
-  server.fake.addIssue('api', { number: 88, body })
+  server.fake.addPr('o/api', { number: 412, body })
+  server.fake.addIssue('o/api', { number: 88, body })
   for (const [path, label] of [['issue/88', 'Tags'], ['pr/412', 'Checks']] as const) {
     await page.setViewportSize({ width: 1280, height: 720 })
-    await page.goto(`${server.url}/#/api/${path}`)
+    await page.goto(`${server.url}/#/o/api/${path}`)
     const side = page.getByRole('complementary').getByText(label, { exact: true })
     await page.getByText('Nothing yet').scrollIntoViewIfNeeded()
     await expect(page.getByText('Nothing yet')).toBeInViewport()
@@ -193,8 +193,8 @@ test('the side list stays in view, and comes first on a narrow screen', async ({
 })
 
 test('a modal link opens directly and Esc closes it', async ({ page, server }) => {
-  server.fake.addIssue('api', { number: 88, title: 'Login loops' })
-  await page.goto(`${server.url}/#/api/issue/88`)
+  server.fake.addIssue('o/api', { number: 88, title: 'Login loops' })
+  await page.goto(`${server.url}/#/o/api/issue/88`)
   await expect(page.getByRole('dialog')).toContainText('Login loops')
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -203,8 +203,8 @@ test('a modal link opens directly and Esc closes it', async ({ page, server }) =
 
 test('the caret expands a card to 15 of each, and back', async ({ page, server }) => {
   for (let n = 1; n <= 20; n++) {
-    server.fake.addPr('api', { number: 1000 + n })
-    server.fake.addIssue('api', { number: 2000 + n })
+    server.fake.addPr('o/api', { number: 1000 + n })
+    server.fake.addIssue('o/api', { number: 2000 + n })
   }
   await ready(page, server.url)
   const rows = card(page).locator('[data-item]')
@@ -215,9 +215,9 @@ test('the caret expands a card to 15 of each, and back', async ({ page, server }
 })
 
 test('View all shows closed and merged items', async ({ page, server }) => {
-  server.fake.addPr('api', { number: 5, title: 'Shipped', state: 'MERGED' })
-  server.fake.addIssue('api', { number: 6, title: 'Solved', state: 'CLOSED' })
-  await page.goto(`${server.url}/#/api/all`)
+  server.fake.addPr('o/api', { number: 5, title: 'Shipped', state: 'MERGED' })
+  server.fake.addIssue('o/api', { number: 6, title: 'Solved', state: 'CLOSED' })
+  await page.goto(`${server.url}/#/o/api/all`)
   const dialog = page.getByRole('dialog')
   await page.getByRole('button', { name: 'Closed' }).click()
   await expect(dialog).toContainText('Shipped')
@@ -234,8 +234,8 @@ test('uploaded images show in descriptions and comments', async ({ page, server 
   server.fake.attachments.set(id, { type: 'image/png', data: Buffer.from(png, 'base64') })
   const body = `![shot](https://github.com/user-attachments/assets/${id})`
   const comment = { author: { login: 'ana' }, createdAt: new Date().toISOString(), body }
-  server.fake.addIssue('api', { number: 88, body, comments: { nodes: [comment] } })
-  await page.goto(`${server.url}/#/api/issue/88`)
+  server.fake.addIssue('o/api', { number: 88, body, comments: { nodes: [comment] } })
+  await page.goto(`${server.url}/#/o/api/issue/88`)
   const images = page.getByRole('img', { name: 'shot' })
   await expect(images).toHaveCount(2)
   await expect
@@ -244,8 +244,8 @@ test('uploaded images show in descriptions and comments', async ({ page, server 
 })
 
 test('a comment can be written with a pasted image', async ({ page, server }) => {
-  server.fake.addIssue('api', { number: 88 })
-  await page.goto(`${server.url}/#/api/issue/88`)
+  server.fake.addIssue('o/api', { number: 88 })
+  await page.goto(`${server.url}/#/o/api/issue/88`)
   const field = page.getByRole('textbox', { name: 'Add a comment' })
   const paste = (text = '') =>
     field.evaluate(async (el, text) => {
@@ -280,13 +280,13 @@ test('a comment can be written with a pasted image', async ({ page, server }) =>
 })
 
 test('changing repos updates the board', async ({ page, server }) => {
-  server.fake.addRepo('web')
+  server.fake.addRepo('o/web')
   await ready(page, server.url)
   await page.getByRole('button', { name: 'Repos' }).click()
-  await page.getByRole('checkbox', { name: 'web' }).check()
-  await page.getByRole('checkbox', { name: 'api' }).uncheck()
+  await page.getByRole('checkbox', { name: 'o/web' }).check()
+  await page.getByRole('checkbox', { name: 'o/api' }).uncheck()
   await page.keyboard.press('Escape')
-  await expect(page.locator('[data-repo="web"]')).toContainText('No open items')
+  await expect(page.locator('[data-repo="o/web"]')).toContainText('No open items')
   await expect(card(page)).toHaveCount(0)
 })
 
@@ -295,8 +295,8 @@ test('the page never receives the token', async ({ page, server }) => {
   page.on('response', r => {
     if (!r.url().endsWith('/api/events')) bodies.push(r.text().catch(() => ''))
   })
-  server.fake.addPr('api', { number: 412 })
-  await page.goto(`${server.url}/#/api/pr/412`)
+  server.fake.addPr('o/api', { number: 412 })
+  await page.goto(`${server.url}/#/o/api/pr/412`)
   await expect(page.getByRole('dialog')).toContainText('OPEN')
   const stream = await server.stream()
   const first = JSON.stringify(await stream.next())
@@ -312,7 +312,7 @@ test.describe('with a short refresh', () => {
     test.setTimeout(40_000)
     await ready(page, server.url)
     await server.webhook('issues', { issue: { number: 1 } }) // proves the app is installed
-    server.fake.addIssue('api', {
+    server.fake.addIssue('o/api', {
       number: 9,
       title: 'Missed issue',
       createdAt: new Date(Date.now() + 6_000).toISOString(), // well after that webhook
@@ -331,13 +331,13 @@ const closeModal = async (page: Page) => {
 }
 const commentAs = async (server: TestServer, number: number, login: string) => {
   const comment = { author: { login }, createdAt: new Date().toISOString(), body: `From ${login}` }
-  server.fake.repos.get('api')!.items.get(number)!.comments.nodes.push(comment)
+  server.fake.repos.get('o/api')!.items.get(number)!.comments.nodes.push(comment)
   await server.webhook('issue_comment', { issue: { number } })
 }
 
 test('flags a new comment until the item is opened, also after a reload', async ({ page, server }) => {
   await ready(page, server.url)
-  server.fake.addIssue('api', { number: 9, title: 'Watched' })
+  server.fake.addIssue('o/api', { number: 9, title: 'Watched' })
   await server.webhook('issues', { issue: { number: 9 } })
   const dot = row(page, 9).getByTitle(/new/i)
   await expect(dot).toHaveAttribute('title', 'New')
@@ -362,7 +362,7 @@ test('flags a new comment until the item is opened, also after a reload', async 
 
 test("doesn't flag your own comment", async ({ page, server }) => {
   await ready(page, server.url)
-  server.fake.addIssue('api', { number: 9, title: 'Mine' })
+  server.fake.addIssue('o/api', { number: 9, title: 'Mine' })
   await server.webhook('issues', { issue: { number: 9 } })
   await row(page, 9).getByRole('link').click()
   await page.getByRole('textbox', { name: 'Add a comment' }).fill('Hello')

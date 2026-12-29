@@ -3,7 +3,7 @@ import type { Detail, FeedEvent, Issue, IssueDetail, ItemReply, Pr, PrDetail, Un
 /** Sample items for tests. */
 
 const base = {
-  repo: 'api',
+  repo: 'o/api',
   author: 'ana',
   createdAt: '2026-12-28T09:00:00Z',
   updatedAt: '2026-12-28T10:00:00Z',
@@ -71,7 +71,7 @@ export const makeIssueDetail = (o: Partial<IssueDetail> = {}): IssueDetail => ({
 export const makeEvent = (o: Partial<FeedEvent> = {}): FeedEvent => {
   const e: FeedEvent = {
     id: '',
-    repo: 'api',
+    repo: 'o/api',
     kind: 'issue',
     number: 88,
     title: 'Login loops on Safari',

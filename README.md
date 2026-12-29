@@ -1,6 +1,6 @@
 # gitboard
 
-A one-page, near-real-time view of pull requests and issues across selected repos in one GitHub organization. You can comment, edit descriptions, set tags and assignees, close and reopen items, and update, merge, auto-merge, and change the draft status of pull requests.
+A one-page, near-real-time view of pull requests and issues across selected GitHub repos, which can belong to any owner the token can reach: you, other users or organizations. You can comment, edit descriptions, set tags and assignees, close and reopen items, and update, merge, auto-merge, and change the draft status of pull requests.
 
 > **There is no login.** Anyone who can open the dashboard can act on GitHub as the owner of the token. Run it only on a network you trust, and never expose the dashboard port to the internet.
 
@@ -10,7 +10,7 @@ You need Node 24 or later.
 
 ### 1. Token
 
-Create a [classic token](https://github.com/settings/tokens) with the `repo` and `read:org` scopes. Fine-grained tokens can't read check results, which the PR statuses need. The account needs write access to the repos. If your organization uses SAML single sign-on, authorize the token for it.
+Create a [classic token](https://github.com/settings/tokens) with the `repo` and `read:org` scopes. Fine-grained tokens can't read check results, which the PR statuses need. The account needs write access to the repos. For organizations that use SAML single sign-on, authorize the token for each of them.
 
 ### 2. Settings
 
@@ -22,7 +22,6 @@ cp .env.example .env
 | Setting | Meaning | Default |
 |---|---|---|
 | `GITHUB_TOKEN` | The token from step 1 | required |
-| `GITHUB_ORG` | The organization to watch | required |
 | `GITHUB_WEBHOOK_SECRET` | A long random string, such as from `openssl rand -hex 32` | required |
 | `HOST` | Address the dashboard listens on. Use `0.0.0.0` to reach it from other machines | `127.0.0.1` |
 | `PORT` | Dashboard port | `4000` |
@@ -40,13 +39,15 @@ GitHub must be able to reach `WEBHOOK_PORT` from the internet, for example throu
 
 The app only delivers webhooks. All reads and actions use your token.
 
-1. In your organization, open Settings → Developer settings → GitHub Apps → New GitHub App.
+A GitHub App must be installed on each account (user or organization) whose repos should send webhooks. To install one app on several accounts, it must be public. Otherwise make one app per account, all with the same secret.
+
+1. In your account or organization settings, open Developer settings → GitHub Apps → New GitHub App.
 2. Enter a name and any homepage URL.
 3. Under Webhook, keep Active on. Set the URL to `https://<your public address>/webhook` and the secret to `GITHUB_WEBHOOK_SECRET`.
 4. Under Repository permissions, choose **Read-only** for Pull requests, Issues, Checks and Commit statuses.
 5. Subscribe to: Pull request, Pull request review, Issues, Issue comment, Check run, Check suite, Status.
 6. Create the app. If GitHub offers a content type for its webhook, choose `application/json`.
-7. Choose Install App, then select the repos to watch.
+7. Choose Install App, then select the account and the repos to watch.
 
 A repo without the app still works, but updates only with each refresh.
 

@@ -11,7 +11,7 @@ import { useBoard } from './useBoard.ts'
 import { useModalRoute } from './useModalRoute.ts'
 import { unreadKey } from './unread.ts'
 
-const { org, repos, feed, unread, health, loaded } = useBoard()
+const { repos, feed, unread, health, loaded } = useBoard()
 provide(unreadKey, unread)
 const { route, close } = useModalRoute()
 
@@ -23,7 +23,7 @@ const names = computed(() => repos.value.map(r => r.name))
 <template>
   <v-app>
     <v-app-bar density="compact">
-      <v-app-bar-title>gitboard<span v-if="org"> · {{ org }}</span></v-app-bar-title>
+      <v-app-bar-title>gitboard</v-app-bar-title>
       <RepoPicker />
       <v-btn :active="attention" :aria-pressed="attention" variant="text" @click="attention = !attention">
         Needs attention {{ attentionCount }}
@@ -33,7 +33,7 @@ const names = computed(() => repos.value.map(r => r.name))
     <v-main>
       <div class="board">
         <FeedList :feed="feed" :repos="names" :loaded="loaded" class="board-feed" />
-        <RepoGrid :repos="repos" :org="org" :attention="attention" :loaded="loaded" />
+        <RepoGrid :repos="repos" :attention="attention" :loaded="loaded" />
       </div>
     </v-main>
     <ViewAllModal
@@ -41,7 +41,6 @@ const names = computed(() => repos.value.map(r => r.name))
       :key="route.repo"
       :name="route.repo"
       :repo="repos.find(r => r.name === route!.repo)"
-      :org="org"
       @close="close"
     />
     <ItemModal
@@ -50,7 +49,6 @@ const names = computed(() => repos.value.map(r => r.name))
       :repo="route.repo"
       :number="route.number"
       :view="route.view"
-      :org="org"
       @close="close"
     />
   </v-app>

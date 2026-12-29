@@ -11,15 +11,14 @@ import { startFakeGitHub } from './fake-github.ts'
 
 export const TOKEN = 'ghp_test_token_value'
 
-/** The real server on free ports, talking to a fake GitHub with one repo, `api`. */
+/** The real server on free ports, talking to a fake GitHub with one repo, `o/api`. */
 export async function startTestServer(overrides: Partial<Config> = {}) {
   const fake = await startFakeGitHub()
-  fake.addRepo('api')
+  fake.addRepo('o/api')
   const dataDir = await mkdtemp(join(tmpdir(), 'gitboard-'))
-  await saveSelection(dataDir, ['api'])
+  await saveSelection(dataDir, ['o/api'])
   const server = await startServer({
     token: TOKEN,
-    org: 'o',
     webhookSecret: 'secret',
     host: '127.0.0.1',
     port: 0,

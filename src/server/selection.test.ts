@@ -11,8 +11,8 @@ beforeEach(async () => {
 
 it('round-trips the selection, creating the folder', async () => {
   const nested = join(dir, 'data')
-  await saveSelection(nested, ['api', 'web'])
-  expect(await loadSelection(nested)).toEqual(['api', 'web'])
+  await saveSelection(nested, ['o/api', 'o/web'])
+  expect(await loadSelection(nested)).toEqual(['o/api', 'o/web'])
   expect(await readdir(nested)).toEqual(['selection.json'])
 })
 it('starts empty without a file', async () => {
