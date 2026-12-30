@@ -1,7 +1,7 @@
 import { mkdtemp, readdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { beforeEach, expect, it } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import { loadSelection, saveSelection } from './selection.ts'
 
 let dir: string
@@ -21,4 +21,11 @@ it('starts empty without a file', async () => {
 it.each(['{oops', '{"a":1}', '[1]'])('survives a corrupt file: %s', async text => {
   await writeFile(join(dir, 'selection.json'), text)
   expect(await loadSelection(dir)).toEqual([])
+})
+it('drops names saved without an owner, and says so', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  await writeFile(join(dir, 'selection.json'), '["api","o/web"]')
+  expect(await loadSelection(dir)).toEqual(['o/web'])
+  expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('api'))
+  warn.mockRestore()
 })

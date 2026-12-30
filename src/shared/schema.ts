@@ -181,7 +181,9 @@ export type ItemKind = z.infer<typeof ItemKind>
 export const RepoLists = z.object({ available: z.array(z.string()), selected: z.array(z.string()) })
 export type RepoLists = z.infer<typeof RepoLists>
 
-export const SelectBody = z.object({ selected: z.array(z.string().regex(/^[\w.-]+\/[\w.-]+$/)) })
+export const RepoName = z.string().regex(/^[\w.-]+\/[\w.-]+$/)
+
+export const SelectBody = z.object({ selected: z.array(RepoName) })
 export type SelectBody = z.infer<typeof SelectBody>
 
 export const Pickers = z.object({ labels: z.array(Label), assignable: z.array(User) })
