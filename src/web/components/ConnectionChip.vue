@@ -20,8 +20,9 @@ const quota = computed(() => {
 
 <template>
   <v-chip :color="color" size="small" role="status">
-    {{ text }}
-    <v-tooltip activator="parent" location="bottom">
+    <span class="text-truncate">{{ text }}</span>
+    <!-- A click too, as touch screens can't hover. -->
+    <v-tooltip activator="parent" location="bottom" open-on-click>
       <div v-if="health.reason">{{ health.reason }}</div>
       <div>{{ quota }}</div>
     </v-tooltip>

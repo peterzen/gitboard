@@ -23,12 +23,12 @@ const names = computed(() => repos.value.map(r => r.name))
 <template>
   <v-app>
     <v-app-bar density="compact">
-      <v-app-bar-title>gitboard</v-app-bar-title>
+      <v-app-bar-title class="brand">gitboard</v-app-bar-title>
       <RepoPicker />
-      <v-btn :active="attention" :aria-pressed="attention" variant="text" @click="attention = !attention">
+      <v-btn :active="attention" :aria-pressed="attention" variant="text" class="flex-shrink-0" @click="attention = !attention">
         Needs attention {{ attentionCount }}
       </v-btn>
-      <ConnectionChip :health="health" class="mx-3" />
+      <ConnectionChip :health="health" class="health mx-3" />
     </v-app-bar>
     <v-main>
       <div class="board">
@@ -55,6 +55,14 @@ const names = computed(() => repos.value.map(r => r.name))
 </template>
 
 <style scoped>
+/* The bar must never be wider than the screen: phones then widen the whole page, dialogs included. */
+.brand {
+  flex-shrink: 0;
+}
+.health {
+  flex: 0 1 auto;
+  min-width: 0;
+}
 .board {
   display: grid;
   grid-template-columns: 320px 1fr;
@@ -64,11 +72,23 @@ const names = computed(() => repos.value.map(r => r.name))
 }
 @media (max-width: 959px) {
   .board {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     height: auto;
   }
   .board-feed {
     order: 1;
+  }
+}
+@media (max-width: 599px) {
+  .brand {
+    display: none;
+  }
+  .health {
+    margin-left: auto !important;
+  }
+  .board {
+    gap: 8px;
+    padding: 8px;
   }
 }
 </style>

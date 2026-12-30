@@ -25,9 +25,9 @@ const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 
 <template>
   <v-card :data-repo="repo.name" variant="flat" border>
-    <div class="d-flex align-center ga-3 px-4 pt-3">
-      <h2 class="text-title-medium font-weight-bold text-truncate flex-grow-1">{{ repo.name }}</h2>
-      <template v-if="repo.loaded">
+    <div class="d-flex flex-wrap align-center px-4 pt-3 header">
+      <h2 class="text-title-medium font-weight-bold text-truncate name" :title="repo.name">{{ repo.name }}</h2>
+      <div v-if="repo.loaded" class="d-flex align-center ga-3 ms-auto">
         <span class="text-body-small text-no-wrap">{{ count(repo.prs.length, 'PR') }}</span>
         <span class="text-body-small text-no-wrap">{{ count(repo.issues.length, 'issue') }}</span>
         <v-btn :href="hashFor({ repo: repo.name, view: 'all' })" size="small" variant="text">View all</v-btn>
@@ -40,7 +40,7 @@ const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
           :aria-expanded="expanded"
           @click="expanded = !expanded"
         />
-      </template>
+      </div>
     </div>
     <v-alert v-if="repo.error" type="error" density="compact" variant="tonal" class="mx-3 my-2" :text="repo.error" />
     <div class="px-2 pb-3">
@@ -52,3 +52,13 @@ const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
     </div>
   </v-card>
 </template>
+
+<style scoped>
+.header {
+  column-gap: 12px;
+}
+/* Once less than this is left for the name, the rest moves to a second line. */
+.name {
+  flex: 1 1 8rem;
+}
+</style>

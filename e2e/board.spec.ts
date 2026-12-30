@@ -383,3 +383,36 @@ test("doesn't flag your own comment", async ({ page, server }) => {
   await expect(row(page, 9)).toBeVisible()
   await expect(row(page, 9).getByTitle(/new/i)).toHaveCount(0)
 })
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true })
+
+  test('every view fits the width of the screen', async ({ page, server, problems }) => {
+    const labels = ['bug', 'stage:specification', 'area:frontend-browse'].map(name => ({ id: name, name, color: 'd73a4a' }))
+    const title = 'feat(browse): offer the grid button on wider areas, capped by the column count'
+    const item = { title, body: `\`${'x'.repeat(200)}\``, labels: { nodes: labels } }
+    server.fake.addPr('o/api', { ...item, number: 1818, mergeStateStatus: 'BLOCKED', viewerCanEnableAutoMerge: true })
+    server.fake.addIssue('o/api', { ...item, number: 1838 })
+    // A phone widens the page to whatever sticks out, so that's what to check.
+    const fits = async () => {
+      await expect.poll(() => page.evaluate(() => [innerWidth, document.documentElement.scrollWidth])).toEqual([360, 360])
+    }
+    await ready(page, server.url)
+    server.fake.failNext('auth', 'Bad credentials')
+    await server.webhook('issues', { issue: { number: 1838 } })
+    await expect(chip(page)).toContainText('disconnected') // the longer texts must not widen the bar
+    await fits()
+    await chip(page).tap()
+    await expect(page.getByText('GitHub quota')).toBeInViewport()
+
+    for (const [path, text] of [['pr/1818', 'Description'], ['issue/1838', 'Description'], ['all', title]] as const) {
+      await page.goto(`${server.url}/#/o/api/${path}`)
+      const dialog = page.getByRole('dialog')
+      await expect(dialog.getByText(text).first()).toBeVisible()
+      await fits()
+      await expect(dialog.getByRole('button', { name: 'Close', exact: true })).toBeInViewport({ ratio: 1 })
+      await expect.poll(async () => (await dialog.locator('.v-card').first().boundingBox())!.width).toBe(360)
+    }
+    problems.length = 0 // the fake GitHub's failure may be logged
+  })
+})

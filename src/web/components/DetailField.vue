@@ -4,7 +4,7 @@ defineProps<{ label: string }>()
 
 <template>
   <div>
-    <div class="d-flex align-center ga-1 text-body-small text-medium-emphasis">
+    <div class="label d-flex align-center ga-1 text-body-small text-medium-emphasis">
       {{ label }}
       <slot name="action" />
     </div>
