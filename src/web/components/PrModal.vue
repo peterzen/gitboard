@@ -166,8 +166,8 @@ function changeStatus() {
     </template>
 
     <template #actions>
-      <span v-if="detail.state === 'OPEN' && !gate.allowed" class="text-medium-emphasis">{{ gate.reason }}</span>
-      <span v-if="detail.state === 'OPEN' && detail.autoMerge">
+      <span v-if="detail.state === 'OPEN' && !gate.allowed" class="text-medium-emphasis me-auto">{{ gate.reason }}</span>
+      <span v-if="detail.state === 'OPEN' && detail.autoMerge" class="me-auto">
         Auto-merge ({{ AUTO[detail.autoMerge.method] }}) turned on by @{{ detail.autoMerge.enabledBy }}
       </span>
       <SplitButton

@@ -37,11 +37,19 @@ aside {
 }
 @media (max-width: 799px) {
   .layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   aside {
     position: static;
     order: -1;
+    flex-flow: row wrap;
+    gap: 12px 32px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  /* As tall as the labels with an edit button, so that fields side by side line up. */
+  aside :deep(.label) {
+    min-height: 32px;
   }
 }
 </style>

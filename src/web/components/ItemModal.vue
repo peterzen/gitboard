@@ -4,6 +4,7 @@ import { ref } from 'vue'
 import { itemUrl } from '../links.ts'
 import { age, useNow } from '../time.ts'
 import { useDetail } from '../useDetail.ts'
+import { useSmallScreen } from '../useSmallScreen.ts'
 import IssueModal from './IssueModal.vue'
 import PrModal from './PrModal.vue'
 
@@ -16,11 +17,12 @@ const { detail, loadError, error, pending, run, reload } = useDetail(props.repo,
 const editing = ref(false)
 const commenting = ref(false)
 const now = useNow(60_000)
+const small = useSmallScreen()
 const color = { OPEN: 'success', CLOSED: 'error', MERGED: 'purple' }
 </script>
 
 <template>
-  <v-dialog :model-value="true" max-width="1000" scrollable :persistent="editing || commenting" @update:model-value="emit('close')">
+  <v-dialog :model-value="true" max-width="1000" :fullscreen="small" scrollable :persistent="editing || commenting" @update:model-value="emit('close')">
     <v-card>
       <div class="d-flex flex-wrap align-center ga-3 px-4 pt-3">
         <h2 class="text-title-large flex-grow-1 title">

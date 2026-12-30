@@ -75,7 +75,8 @@ async function confirm() {
 
 <template>
   <v-dialog :model-value="true" max-width="560" :persistent="busy" @update:model-value="emit('close')">
-    <v-card :title="`${methodName} #${detail.number} into ${detail.baseRef}?`">
+    <v-card>
+      <v-card-title class="title">{{ methodName }} #{{ detail.number }} into {{ detail.baseRef }}?</v-card-title>
       <v-card-text>
         <v-alert v-if="moved" type="warning" variant="tonal" :text="notice" />
         <template v-else>
@@ -91,7 +92,7 @@ async function confirm() {
           <v-alert v-if="error && !refused" type="error" variant="tonal" class="mt-3" :text="error.message" />
         </template>
       </v-card-text>
-      <v-card-actions>
+      <v-card-actions class="flex-wrap">
         <v-spacer />
         <v-btn :disabled="busy" @click="emit('close')">Cancel</v-btn>
         <template v-if="moved">
@@ -112,3 +113,10 @@ async function confirm() {
     </v-card>
   </v-dialog>
 </template>
+
+<style scoped>
+.title {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+</style>

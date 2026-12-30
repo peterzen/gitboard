@@ -51,6 +51,12 @@ const html = computed(() =>
   border-radius: 4px;
   background: rgba(128, 128, 128, 0.12);
 }
+/* Wide tables scroll, rather than breaking words into single letters. */
+.markdown :deep(table) {
+  display: block;
+  overflow-x: auto;
+  overflow-wrap: break-word;
+}
 .markdown :deep(:is(p, ul, ol, pre, blockquote, table)) {
   margin-bottom: 12px;
 }

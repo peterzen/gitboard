@@ -4,11 +4,13 @@ import { computed, reactive, ref, watch } from 'vue'
 import type { Issue, Pr, RepoState } from '../../shared/schema.ts'
 import { api } from '../api.ts'
 import { repoUrl } from '../links.ts'
+import { useSmallScreen } from '../useSmallScreen.ts'
 import ItemRow from './ItemRow.vue'
 
 const props = defineProps<{ repo: RepoState | undefined; name: string }>()
 const emit = defineEmits<{ close: [] }>()
 
+const small = useSmallScreen()
 const tab = ref<'prs' | 'issues'>('prs')
 const search = ref('')
 const tag = ref<string | null>(null)
@@ -74,10 +76,10 @@ const shown = computed(() => {
 </script>
 
 <template>
-  <v-dialog :model-value="true" max-width="1000" scrollable @update:model-value="emit('close')">
+  <v-dialog :model-value="true" max-width="1000" :fullscreen="small" scrollable @update:model-value="emit('close')">
     <v-card>
       <div class="d-flex align-center ga-2 px-4 pt-3">
-        <h2 class="text-title-large flex-grow-1">{{ name }}</h2>
+        <h2 class="text-title-large flex-grow-1 name">{{ name }}</h2>
         <v-btn :href="repoUrl(name)" target="_blank" rel="noopener" variant="text">GitHub ↗</v-btn>
         <v-btn :icon="mdiClose" variant="text" aria-label="Close" @click="emit('close')" />
       </div>
@@ -105,7 +107,7 @@ const shown = computed(() => {
             {{ items.length ? 'Nothing matches' : `No ${state} items` }}
           </p>
           <p v-if="state === 'closed' && current.loading && !items.length" class="text-medium-emphasis px-2">Loading…</p>
-          <div v-else-if="state === 'closed' && (current.next || current.error)" class="d-flex align-center ga-3 px-2 pt-2">
+          <div v-else-if="state === 'closed' && (current.next || current.error)" class="d-flex flex-wrap align-center ga-3 px-2 pt-2">
             <span v-if="current.next" class="text-medium-emphasis">
               Showing and searching the {{ items.length }} most recently updated of {{ current.total }}
             </span>
@@ -125,7 +127,19 @@ const shown = computed(() => {
   grid-template-columns: 2fr 1fr 1fr;
   gap: 12px;
 }
+.name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .list {
   min-height: 300px;
+}
+@media (max-width: 599px) {
+  .filters {
+    grid-template-columns: 1fr 1fr;
+  }
+  .filters > :first-child {
+    grid-column: 1 / -1;
+  }
 }
 </style>
